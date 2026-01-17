@@ -1,0 +1,296 @@
+@page "/Ordering/Itinerary/Create"
+
+@using ChuDropship.Direct.BL;
+@using ChuDropship.Extensions.Services
+@using ChuDropship.GoodsIn.BL;
+@using ChuDropship.GoodsIn.Entities;
+@using ChuDropship.GoodsIn.Entities.Deliveries;
+@using ChuDropship.GoodsIn.UX.Components;
+@using ChuDropship.ISM.BL.Services;
+@using ChuDropship.ISM.UX.Components;
+@using System.Security.Claims;
+@using ChuDropship.GoodsIn.UX.Components.Deliveries
+@using ChuDropship.GoodsIn.UX.Components.Deliveries.DespatchLines
+@using ChuDropship.Pages.InternalStockMovement.IsmComponents
+@using System.Text.Json
+@using System.Text.Json.Serialization
+@using System.Text
+@using ChuDropship.Pages.InternalStockMovement.IsmReturnsComponents
+@using ChuDropship.SqlDataAccess.MSBC
+@using ChuDropship.SqlDataAccess.Ordering.Itinerary
+@using ChuDropship.SqlDataAccess.StockAdjustments
+@using global::Shared.Model.DTOs.GoodsIn;
+@using global::Shared.Model.DTOs.ISM
+@using global::Shared.Model.DTOs.NewDirect;
+@using global::Shared.Model.Pages.Returns
+@using global::Shared.Model.SSMS.ISM
+@using global::Shared.Model.SSMS.StockAdjustments
+@using global::Shared.StateContainers.Documentation;
+@using global::Shared.StateContainers.UserInfo;
+
+@inherits BaseCompClass
+
+<div class="page">
+    <main>
+        <div class="d-flex justify-content-between">
+            <MudText Typo="Typo.h4" Style="white-space:nowrap;padding-bottom:5px">
+                Itinerary Create
+            </MudText>
+
+            @if (!string.IsNullOrEmpty(_userInfoService.BranchCode) && !string.IsNullOrEmpty(_userInfoService.BranchName))
+            {
+                <MudText Class="pt-2" Typo="Typo.h5" Style="white-space:nowrap;padding-bottom:5px">
+                    Hello, @_userInfoService.BranchName (@_userInfoService.BranchCode)
+                </MudText>
+            }
+            else if (!string.IsNullOrEmpty(_userInfoService.UserName))
+            {
+                <MudText Class="pt-2" Typo="Typo.h5" Style="white-space:nowrap;padding-bottom:5px">
+                    @_userInfoService.UserName
+                </MudText>
+            }
+        </div>
+
+        <div class="pt-4">
+            <MudPaper Style="background-color: #FFFFFF; border-radius: 0px;" Outlined="true" Elevation="2">
+                <MudStack Spacing="3">
+                    <!-- Product Name -->
+                    <div style="background-color: #f5f5f5; padding: 12px; border-radius: 4px;">
+                        <MudStack Row="true" AlignItems="AlignItems.Center">
+                            <MudText Typo="Typo.caption" Class="text-muted ps-2">Required. Name of the product.</MudText>
+                            <MudTextField Label="Product Name" @bind-Value="ProductName" Required="true" MaxLength="50" FullWidth="true" />
+                        </MudStack>
+                    </div>
+
+                    <!-- Product Description -->
+                    <div style="background-color: #ffffff; padding: 12px; border-radius: 4px;">
+                        <MudStack Row="true" AlignItems="AlignItems.Center">
+                            <MudText Typo="Typo.caption" Class="text-muted ps-2">Extra information for stores, will not show in order email.</MudText>
+                            <MudTextField Label="Product Description" @bind-Value="ProductDescription" MaxLength="150" FullWidth="true" />
+                        </MudStack>
+                    </div>
+
+                    <!-- Enabled -->
+                    <div style="background-color: #f5f5f5; padding: 12px; border-radius: 4px;">
+                        <MudStack Row="true" AlignItems="AlignItems.Center">
+                            <MudText Typo="Typo.caption" Class="text-muted ps-2">Toggle whether this product is enabled.</MudText>
+                            <select style="padding: 8px; border: 1px solid #ccc; border-radius: 4px; height: 56px; width: 100%; font-size: 16px; line-height: 24px; vertical-align: middle;"
+                                    @onchange="HandleEnabledChange">
+                                <option value="" disabled selected hidden>Please Select...</option>
+                                <option value="Yes">Yes</option>
+                                <option value="No">No</option>
+                            </select>
+                        </MudStack>
+                    </div>
+
+                    <!-- Ordering Email Address -->
+                    <div style="background-color: #ffffff; padding: 12px; border-radius: 4px;">
+                        <MudStack Row="true" AlignItems="AlignItems.Center">
+                            <MudText Typo="Typo.caption" Class="text-muted ps-2">Email address to use for order notifications.</MudText>
+                            <MudTextField Label="Ordering Email Address" @bind-Value="OrderingEmailAddress" Required="true" FullWidth="true" />
+                        </MudStack>
+                    </div>
+
+                    <!-- Branch Type -->
+                    <div style="background-color: #ffffff; padding: 12px; border-radius: 4px;">
+                        <MudStack Row="true" AlignItems="AlignItems.Center">
+                            <MudText Typo="Typo.caption" Class="text-muted ps-2">Select the branch type availability.</MudText>
+                            <select style="padding: 8px; border: 1px solid #ccc; border-radius: 4px; height: 56px; width: 100%; font-size: 16px; line-height: 24px; vertical-align: middle;"
+                                    @onchange="HandleTypeChange">
+                                <option value="" disabled selected hidden>Please Select...</option>
+                                <option value="ALL">All</option>
+                                <option value="Own">Own</option>
+                                <option value="Franchise">Franchise</option>
+                            </select>
+                        </MudStack>
+                    </div>
+
+                    <!-- Max Allowed Order Size -->
+                    <div style="background-color: #f5f5f5; padding: 12px; border-radius: 4px;">
+                        <MudStack Row="true" AlignItems="AlignItems.Center">
+                            <MudText Typo="Typo.caption" Class="text-muted ps-2">Total orderable amount, not total pack quantity.</MudText>
+                            <MudNumericField Label="Max Allowed Order Size" @bind-Value="MaxAllowedOrderSize" FullWidth="true" />
+                        </MudStack>
+                    </div>
+
+                    <!-- Box Quantity -->
+                    <div style="background-color: #ffffff; padding: 12px; border-radius: 4px;">
+                        <MudNumericField Label="Box Quantity" @bind-Value="BoxQty" FullWidth="true" />
+                    </div>
+
+                    <!-- Ordinal -->
+                    <div style="background-color: #f5f5f5; padding: 12px; border-radius: 4px;">
+                        <MudNumericField Label="Ordinal" @bind-Value="Ordinal" FullWidth="true" />
+                    </div>
+
+                    <!-- Submit Button -->
+
+                    <div class="py-2" style="display: grid; place-items: center; text-align: center;">
+                        <div class="pt-2">
+                            <MudButton Class="rounded-0" Variant="Variant.Filled" Color="Color.Success" Size="Size.Large"
+                                       OnClick="@(async () => await SubmitItineraryCreateAsync())">
+                                Submit
+                            </MudButton>
+                        </div>
+
+                        <div class="pt-3">
+                            <MudButton Variant="Variant.Text" Color="Color.Dark" Size="Size.Large"
+                                       OnClick='() => ExternalLaunchNoTrackingAsync("http://intranet.ChuDropship.local/Ordering/Itinerary")'>
+                                Back to List
+                            </MudButton>
+                        </div>
+                    </div>
+                </MudStack>
+            </MudPaper>
+        </div>
+    </main>
+</div>
+
+@code {
+    [Inject]
+    public IJSRuntime? _js { get; set; }
+
+    [Inject]
+    private ISnackbar _snackbar { get; set; } = default!;
+
+    [Inject]
+    private NavigationManager _navigationManager { get; set; } = default!;
+
+    [Inject]
+    private UserInfoStateService _userInfoService { get; set; } = default!;
+
+    [Inject]
+    private ICarrierBagsQueries _carrierBagService { get; set; } = default!;
+
+    public string? ProductName { get; set; }
+    public string? ProductDescription { get; set; }
+    public string? EnabledYesOrNo { get; set; }
+    public string? OrderingEmailAddress { get; set; }
+    public int MaxAllowedOrderSize { get; set; }
+    public int BoxQty { get; set; }
+    public int Ordinal { get; set; }
+    public string? BranchType { get; set; }
+
+    protected void HandleTypeChange(ChangeEventArgs e)
+    {
+        string? selectedType = e.Value?.ToString();
+
+        if (!string.IsNullOrEmpty(selectedType))
+        {
+            BranchType = selectedType;
+        }
+    }
+
+    protected void HandleEnabledChange(ChangeEventArgs e)
+    {
+        string? selectedType = e.Value?.ToString();
+
+        if (!string.IsNullOrEmpty(selectedType))
+        {
+            EnabledYesOrNo = selectedType;
+        }
+    }
+
+    protected async ValueTask SubmitItineraryCreateAsync()
+    {
+        if (string.IsNullOrEmpty(ProductName))
+        {
+            _snackbar.Add("Please enter a product name!", Severity.Warning);
+            return;
+        }
+
+        if (string.IsNullOrEmpty(ProductDescription))
+        {
+            _snackbar.Add("Please enter a product description!", Severity.Warning);
+            return;
+        }
+
+        if (string.IsNullOrEmpty(EnabledYesOrNo))
+        {
+            _snackbar.Add("Please specify if the product is enabled!", Severity.Warning);
+            return;
+        }
+
+        if (string.IsNullOrEmpty(OrderingEmailAddress))
+        {
+            _snackbar.Add("Please enter an ordering email address!", Severity.Warning);
+            return;
+        }
+
+        if (MaxAllowedOrderSize <= 0)
+        {
+            _snackbar.Add("Max Allowed Order Size must be a positive number!", Severity.Warning);
+            return;
+        }
+
+        if (BoxQty <= 0)
+        {
+            _snackbar.Add("Box Quantity must be a positive number!", Severity.Warning);
+            return;
+        }
+
+        if (Ordinal < 0)
+        {
+            _snackbar.Add("Ordinal must be a non-negative number!", Severity.Warning);
+            return;
+        }
+
+        if (string.IsNullOrEmpty(BranchType))
+        {
+            _snackbar.Add("Please select a branch type!", Severity.Warning);
+            return;
+        }
+
+        try
+        {
+            var isSuccessful = await _carrierBagService.UpsertCarrierBagsAsync(
+                ProductName,
+                ProductDescription,
+                EnabledYesOrNo,
+                OrderingEmailAddress,
+                MaxAllowedOrderSize,
+                BoxQty,
+                Ordinal,
+                BranchType,
+                _cts.Token);
+
+            if (isSuccessful)
+            {
+                _snackbar.Add("Itinerary created successfully!", Severity.Success);
+
+                ResetProperties();
+
+                await InvokeAsync(StateHasChanged);
+            }
+            else
+            {
+                _snackbar.Add("Oops, something went wrong! Itinerary NOT created", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"{nameof(SubmitItineraryCreateAsync)} Errored: {ex.Message}");
+            _snackbar.Add("An error occurred while creating the itinerary.", Severity.Error);
+        }
+    }
+
+    private void ResetProperties()
+    {
+        ProductName = null;
+        ProductDescription = null;
+        EnabledYesOrNo = null;
+        OrderingEmailAddress = null;
+        MaxAllowedOrderSize = 0;
+        BoxQty = 0;
+        Ordinal = 0;
+        BranchType = null;
+    }
+
+    private async Task ExternalLaunchNoTrackingAsync(string url)
+    {
+        if (_js is not null)
+        {
+            await _js.InvokeVoidAsync("openUrl", url);
+        }
+    }
+}

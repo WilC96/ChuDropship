@@ -1,0 +1,62 @@
+namespace Shared.Model.DTOs.StoreCodes;
+
+public static class ConstantStoreCode
+{
+    public const string HeadOfficeStore = "BC-LOCATION-1";
+
+    public const string Aberdeen = "163";
+    public const string Ambleside = "147";
+    public const string Bakewell = "162";
+    public const string Bath = "123";
+    public const string BetwsYCoed = "131";
+    public const string Beverley = "195";
+    public const string Brighton = "137";
+    public const string Cambridge = "149";
+    public const string Canterbury = "186";
+    public const string Chelmsford = "172";
+    public const string Chester = "150";
+    public const string Chichester = "102";
+    public const string CoventGarden = "103";
+    public const string Cowbridge = "133";
+    public const string Dunster = "173";
+    public const string Durham = "132";
+    public const string Edinburgh = "104";
+    public const string Exeter = "198";
+    public const string Glasgow = "105";
+    public const string Guildford = "169";
+    public const string Harrogate = "160";
+    public const string HayOnWye = "179";
+    public const string HebdenBridge = "199";
+    public const string HenleyOnThames = "182";
+    public const string Inverness = "194";
+    public const string Keswick = "148";
+    public const string KingstonUponThames = "181";
+    public const string Knutsford = "184";
+    public const string LongPreston = "108";
+    public const string Lymington = "135";
+    public const string Marlborough = "139";
+    public const string MiltonKeynes = "109";
+    public const string Newcastle = "113";
+    public const string Norwich = "122";
+    public const string Nottingham = "156";
+    public const string Oxford = "140";
+    public const string Perth = "197";
+    public const string Preston = "176";
+    public const string Sheffield = "142";
+    public const string Sherborne = "144";
+    public const string Shipley = "143";
+    public const string Shrewsbury = "190";
+    public const string Southport = "177";
+    public const string Stamford = "185";
+    public const string StAndrews = "192";
+    public const string StowOnTheWold = "188";
+    public const string StratfordUponAvon = "110";
+    public const string Swinfen = "170";
+    public const string Trentham = "171";
+    public const string Truro = "138";
+    public const string Wimborne = "191";
+    public const string Winchester = "196";
+    public const string Woodbridge = "130";
+    public const string Worcester = "180";
+    public const string York = "114";
+}

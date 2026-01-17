@@ -1,0 +1,33 @@
+<MudDialog Gutters="false" ActionsClass="justify-space-between" OnBackdropClick="() => { return; }">
+    <DialogContent>
+        <MudContainer Style="max-height: calc(100vh - 160px); overflow-y: auto; text-align: center;">
+            <MudIcon Icon="@Icons.Material.Filled.WarningAmber" Size="Size.Large" Class="text-warning mb-2" />
+            <MudText Typo="Typo.h6" Class="mb-4">Auto Population Notification</MudText>
+            <MudText Typo="Typo.body1" Class="mb-4">
+                Your delivery qualifies for auto population, this means it will set the quantity received value to match the quantity expected.
+            </MudText>
+        </MudContainer>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Color="Color.Error" Style="border-radius: 0px;" Size="Size.Large" FullWidth="false" Variant="Variant.Filled" OnClick="@CancelDialog">Cancel, I want to scan my delivery</MudButton>
+        <MudButton Color="Color.Success" Style="border-radius: 0px;" Size="Size.Large" FullWidth="false" Variant="Variant.Filled" OnClick="@CloseDialog">OK, autopopulate my delivery</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public int LinesCount { get; set; }
+
+    private void CloseDialog()
+    {
+        MudDialog.Close(DialogResult.Ok(true));
+    }
+
+    private void CancelDialog()
+    {
+        MudDialog.Close(DialogResult.Ok(false));
+    }
+}

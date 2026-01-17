@@ -1,0 +1,143 @@
+@using ChuDropship.GoodsIn.Entities.Deliveries;
+
+@if (IsLoading)
+{
+    <p>Loading...</p>
+}
+else
+{
+    @* Missing *@
+    <CascadingValue Name="ProductTableDespatchLines" Value="@MissingLines">
+        <ProductTable Verbose="@(false)"
+                      TableClass="table-danger"
+                      ProductTitle="@("Missing products")">
+        </ProductTable>
+    </CascadingValue>
+
+    <CascadingValue Name="ProductTableDespatchLines" Value="@DifferentLines">
+        @* Different *@
+        <ProductTable Verbose="@(false)"
+                      TableClass="@("table-warning")"
+                      ProductTitle="@("Received different products")">
+        </ProductTable>
+    </CascadingValue>
+
+    <CascadingValue Name="ProductTableDespatchLines" Value="@ExpectedLines">
+        @* Expected *@
+        <ProductTable TableClass="@("table-success")"
+                      ProductTitle="@("Received expected products")">
+        </ProductTable>
+    </CascadingValue>
+}
+
+@code {
+    [CascadingParameter]
+    public DespatchDetails DespatchDetails { get; set; }
+
+    public List<DespatchLineDto>? MissingLines { get; set; } = null;
+    public List<DespatchLineDto>? DifferentLines { get; set; } = null;
+    public List<DespatchLineDto>? ExpectedLines { get; set; } = null;
+
+    public Boolean IsReadOnly = true;
+    public Boolean IsLoading { get; set; } = true;
+
+    protected override void OnInitialized()
+    {
+        if (DespatchDetails.HasDespatchLines)
+        {
+            //LoadExpectedLines();
+            //LoadMissingLines();
+            //LoadDifferentLines();
+            PopulateDespatchLines();
+        }
+
+        IsLoading = false;
+        StateHasChanged();
+    }
+
+    private void LoadMissingLines()
+    {
+        // Where the quantity confirmed is zero.
+        MissingLines = DespatchDetails.DespatchLines
+            .Select(line =>
+            {
+                if (line.DespatchLine.QtyConfirmed == null)
+                {
+                    line.DespatchLine.QtyConfirmed = 0;
+                }
+                return line;
+            })
+            .Where(l => l.DespatchLine.QtyConfirmed == 0)
+            .OrderBy(l => l.Product.SKU)
+            .ToList();
+    }
+
+    private void LoadDifferentLines()
+    {
+        // Where the qty confirmed is different to what was sent and it's not a missing item
+        DifferentLines = DespatchDetails.DespatchLines
+            .Where(l =>
+                l.DespatchLine.QtyConfirmed != l.DespatchLine.QtyDelivered
+                && l.DespatchLine.QtyConfirmed > 0)
+            .OrderBy(l => l.Product.SKU).ToList();
+    }
+
+    private void LoadExpectedLines()
+    {
+        // Where lines are expected and the product line is not an additional product
+        ExpectedLines = DespatchDetails.DespatchLines
+            .Where(l =>
+                l.DespatchLine.QtyConfirmed == l.DespatchLine.QtyDelivered
+                && l.DespatchLine.QtyDelivered > 0)
+            .OrderBy(l => l.Product.SKU)
+            .ToList();
+    }
+
+    private void PopulateDespatchLines()
+    {
+        var missingLines = new List<DespatchLineDto>();
+        var differentLines = new List<DespatchLineDto>();
+        var expectedLines = new List<DespatchLineDto>();
+
+        foreach (DespatchLineDto line in DespatchDetails.DespatchLines.Where(l => l.DespatchLine != null))
+        {
+            var delivered = line.DespatchLine?.QtyDelivered ?? 0;
+            var confirmed = line.DespatchLine?.QtyConfirmed ?? 0;
+
+            line.DespatchLine!.QtyDelivered = delivered;
+            line.DespatchLine!.QtyConfirmed = confirmed;
+
+            if (delivered == 0 && confirmed == 0)
+            {
+                // Skip lines where both QtyDelivered and QtyConfirmed are 0
+                continue;
+            }
+
+            if (confirmed == 0 && delivered > 0)
+            {
+                // MissingLines: QtyDelivered is greater than 0 and QtyConfirmed is 0
+                missingLines.Add(line);
+            }
+            else if (delivered != confirmed)
+            {
+                // DifferentLines: QtyDelivered does not match QtyConfirmed and QtyConfirmed is not 0
+                differentLines.Add(line);
+            }
+            else if (delivered == confirmed && confirmed > 0)
+            {
+                // ExpectedLines: QtyDelivered matches QtyConfirmed and is greater than 0
+                expectedLines.Add(line);
+            }
+        }
+
+        // Sort by sku
+        // MissingLines = missingLines.OrderBy(l => l.Product?.SKU).ToList();
+        // DifferentLines = differentLines.OrderBy(l => l.Product?.SKU).ToList();
+        // ExpectedLines = expectedLines.OrderBy(l => l.Product?.SKU).ToList();
+
+        // Sort by desc
+        MissingLines = missingLines.OrderBy(l => l.Product?.ProductName).ToList();
+        DifferentLines = differentLines.OrderBy(l => l.Product?.ProductName).ToList();
+        ExpectedLines = expectedLines.OrderBy(l => l.Product?.ProductName).ToList();
+    }
+}

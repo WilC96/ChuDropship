@@ -1,0 +1,175 @@
+@page "/Stock-enquiry/Admin"
+
+@using ChuDropship.Pages.StockEnquiry
+@using ChuDropship.SqlDataAccess;
+@using global::Shared.Model.SSMS.StockEnquiry;
+@attribute [Authorize(Policy = "IsSystemsUser")]
+
+@inject ISnackbar Snackbar
+@inject IIntranetSqlDataAccessClient _intranetSqlDataAccessClient
+@inject IJSRuntime JS
+
+<head>
+    <link href="css/components/stock.Enquiry.css" rel="stylesheet" />
+</head>
+
+<div class="page">
+    <main>
+        <div class="row">
+            <div class="col-auto">
+                <MudText Typo="Typo.h4" Style="white-space:nowrap;padding-bottom:5px">
+                    Stock Enquiry
+                </MudText>
+            </div>
+            <div class="px-2 col-auto">
+                <div class="breadcrumb">
+                    <StockEnquiryAdminBreadcrumbs></StockEnquiryAdminBreadcrumbs>
+                </div>
+            </div>
+            @if (!FetchingStockEnquiryAudit && SearchAuditLogs.Any())
+            {
+                <div class="col-auto table-nav-buttons">
+                    <MudButtonGroup Style="padding-top: 2px" Size="Size.Large" DropShadow="false" Variant="Variant.Text">
+                        <MudIconButton OnClick="ScrollTop" Icon="@Icons.Material.Filled.VerticalAlignTop" Size="Size.Large"></MudIconButton>
+                        <MudIconButton OnClick="ScrollUp" Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Large"></MudIconButton>
+                        <MudIconButton OnClick="ScrollDown" Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Large"></MudIconButton>
+                        <MudIconButton OnClick="ScrollBottom" Icon="@Icons.Material.Filled.VerticalAlignBottom" Size="Size.Large"></MudIconButton>
+                    </MudButtonGroup>
+                </div>
+            }
+        </div>
+
+        <div>
+            @if (FetchingStockEnquiryAudit) // loading data
+            {
+                <div>
+                    <MudProgressLinear Color="Color.Dark" Indeterminate="true" Class="my-7" />
+                </div>
+            }
+            else if (!FetchingStockEnquiryAudit && SearchAuditLogs.Any()) // display healthy results
+            {
+                <div style="border-top: 2px solid rgb(26, 25, 21)">
+                    <MudTable Items="@SearchAuditLogs" Dense="true"
+                          Square="true"
+                          FixedHeader="true"
+                          Height="calc(100vh - 205px)"
+                          Bordered="true"
+                          Hover="true"
+                          ReadOnly="true"
+                          SortLabel="Sort By"
+                          Striped="true"
+                          Filter="new Func<StockEnquiryAuditDto,bool>(FilterFunc)" @bind-SelectedItem="SelectedAuditDefault">
+                        <ToolBarContent>
+                            <MudText Typo="Typo.h6">Audit (@SearchAuditLogs.Count()) : SELECT TOP (3000) Date DESC</MudText>
+                            <MudSpacer />
+                            <MudTextField @bind-Value="FilterAuditResultsString"
+                                      Immediate="true"
+                                      Placeholder="Branch Code, Search Term, Date, Request Context"
+                                      Adornment="Adornment.Start"
+                                      AdornmentIcon="@Icons.Material.Filled.Search"
+                                      IconSize="Size.Medium"
+                                      Class="mt-0"></MudTextField>
+                        </ToolBarContent>
+                        <ColGroup>
+                            <col />
+                            <col />
+                            <col />
+                            <col />
+                            <col />
+                        </ColGroup>
+                        <HeaderContent>
+                            <MudTh><MudTableSortLabel SortBy="new Func<StockEnquiryAuditDto, object>(x=>x.SearchTerm!)">Search Term</MudTableSortLabel></MudTh>
+                            <MudTh><MudTableSortLabel InitialDirection="SortDirection.Descending" SortBy="new Func<StockEnquiryAuditDto, object>(x=>x.Created!)">Search Date</MudTableSortLabel></MudTh>
+                            <MudTh><MudTableSortLabel SortBy="new Func<StockEnquiryAuditDto, object>(x=>x.ResultsCount!)">Results Count</MudTableSortLabel></MudTh>
+                            <MudTh><MudTableSortLabel SortBy="new Func<StockEnquiryAuditDto, object>(x=>x.CreatedBy!)">Request Context</MudTableSortLabel></MudTh>
+                            <MudTh><MudTableSortLabel SortBy="new Func<StockEnquiryAuditDto, object>(x=>x.LoadTime!)">Load Time (ms)</MudTableSortLabel></MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd DataLabel="SearchTerm">@context.SearchTerm</MudTd>
+                            <MudTd DataLabel="SearchDateTime">@context.Created</MudTd>
+                            <MudTd DataLabel="ResultsCount">@context.ResultsCount</MudTd>
+                            <MudTd DataLabel="IpAddress">@context.CreatedBy</MudTd>
+                            <MudTd DataLabel="LoadTime">@context.LoadTime</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                </div>
+            }
+            else if (!FetchingStockEnquiryAudit && !SearchAuditLogs.Any() && ErrorFetchingEnquiryAudit) // client request failed
+            {
+                <div>
+                    <MudText Class="home-button-text" Typo="Typo.subtitle1">Error fetching data</MudText>
+                </div>
+            }
+            else if (!FetchingStockEnquiryAudit && !SearchAuditLogs.Any()) // results returned nothing
+            {
+                <div>
+                    <MudText Class="home-button-text" Typo="Typo.subtitle1">No results from search</MudText>
+                </div>
+            }
+        </div>
+    </main>
+</div>
+
+@code {
+    private readonly CancellationTokenSource _adminCts = new();
+
+    private IEnumerable<StockEnquiryAuditDto> SearchAuditLogs = new List<StockEnquiryAuditDto>();
+
+    private StockEnquiryAuditDto SelectedAuditDefault = new();
+    private bool FetchingStockEnquiryAudit { get; set; }
+    private bool ErrorFetchingEnquiryAudit { get; set; }
+
+    private string FilterAuditResultsString = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        FetchingStockEnquiryAudit = true;
+        FilterAuditResultsString = "";
+
+        var getAuditLogsResponse = await _intranetSqlDataAccessClient.GetStockEnquirySearchAuditAsync(_adminCts.Token);
+        await Task.Delay(1);
+
+        if (!getAuditLogsResponse.Any())
+        {
+            ErrorFetchingEnquiryAudit = true;
+            Snackbar.Add($"Unable to fetch audit logs", Severity.Error);
+        }
+        else
+        {
+            ErrorFetchingEnquiryAudit = false;
+            SearchAuditLogs = getAuditLogsResponse;
+        }
+
+        FetchingStockEnquiryAudit = false;
+        StateHasChanged();
+    }
+
+    private async Task ScrollUp() => await ScrollTable("up");
+
+    private async Task ScrollDown() => await ScrollTable("down");
+
+    private async Task ScrollTop() => await ScrollTable("top");
+
+    private async Task ScrollBottom() => await ScrollTable("bottom");
+
+    private async Task ScrollTable(string direction) => await JS.InvokeVoidAsync("scrollTable", direction);
+
+    private bool FilterFunc(StockEnquiryAuditDto element) => FilterFunc(element, FilterAuditResultsString);
+
+    private bool FilterFunc(StockEnquiryAuditDto element, string searchString)
+    {
+        if (element.CreatedBy!.ToString().Contains(FilterAuditResultsString, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        else if (element.SearchTerm!.Contains(FilterAuditResultsString, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        else if (element.Created!.ToString().Contains(FilterAuditResultsString, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        return false;
+    }
+}

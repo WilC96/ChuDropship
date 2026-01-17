@@ -1,0 +1,91 @@
+@using Microsoft.AspNetCore.Components.Web;
+@using Microsoft.JSInterop
+@using Serilog;
+@using System.Text.RegularExpressions;
+@using Shared.Model.StoreCodes
+
+@inherits GoodsIn.UX.Components.BaseCompClass
+
+<div>
+
+    @* Mudblazor autocomplete does not work as intended - Bad component
+    <MudAutocomplete Value="Value"
+    ValueChanged="OnBranchCodeSelected"
+    OnClearButtonClick="OnValueClearedAsync"
+    SearchFunc="Search"
+    Variant=Variant.Outlined
+    Label="Filter by"
+    Margin="Margin.Dense"
+    Dense="true"
+    Placeholder="Branch Info"
+    HelperText="Search by branch code or name"
+    Clearable="true" /> *@
+
+    <MudTextField ValueChanged="(string? str) => OnValueChangedAsync(str)"
+                  Immediate="true"
+                  Label="Filter by StartsWith"
+                  Variant="Variant.Outlined"
+                  Margin="Margin.Dense"
+                  Placeholder="Start Typing"
+                  HelperText="Search by branch code or name"
+                  Clearable="true"
+                  OnClearButtonClick="OnValueClearedAsync" />
+</div>
+
+@code {
+    [CascadingParameter(Name = "BranchCodes")]
+    public List<string>? BranchCodes { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> OnBranchCodeSelected { get; set; }
+
+    private List<string>? _branches;
+
+    private string? _value;
+
+    private string Value
+    {
+        get => _value ?? string.Empty;
+        set
+        {
+            if (_value != value)
+            {
+                _value = value;
+            }
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        _branches = StoreIpHelper.GetBranchNames()
+            .Select(b => b.Value)
+            .ToList();
+    }
+
+    // private async Task<IEnumerable<string>?> Search(string value)
+    // {
+    //     if (string.IsNullOrEmpty(value))
+    //     {
+    //         return _branches;
+    //     }
+
+    //     return _branches?.Where(x => x.Contains(value, StringComparison.InvariantCultureIgnoreCase));
+    // }
+
+    private async Task OnValueChangedAsync(string? str)
+    {
+        Value = str ?? string.Empty;
+
+        await OnBranchCodeSelected.InvokeAsync(_value);
+    }
+
+    private async Task OnValueClearedAsync()
+    {
+        await OnBranchCodeSelected.InvokeAsync(null);
+    }
+}

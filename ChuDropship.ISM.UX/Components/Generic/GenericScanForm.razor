@@ -1,0 +1,163 @@
+@using Microsoft.AspNetCore.Components.Web;
+@using Microsoft.JSInterop
+@using ChuDropship.GoodsIn.BL;
+@using Serilog;
+@using System.Text.RegularExpressions;
+@using Shared.Model.Scanner
+
+@inherits GoodsIn.UX.Components.BaseCompClass
+
+<div class="chu-top-border" style="margin-top:13px;">
+    <MudPaper Elevation="1" Square="true" Outlined="true">
+        <div class=@($"{UserInfoPanelBg} py-3") style="display: flex; justify-content: center; align-items: center;">
+            <div class="pl-3 pr-2" style="display: flex; align-items: center;">
+                <MudIcon Icon="@UserInfoPanelIcon" Color="Color.Info"></MudIcon>
+                <MudText Class="pl-2" Style="padding-top: 2px" Typo="Typo.body2">
+                    @UserInfoPanelMessage
+                </MudText>
+            </div>
+        </div>
+        <div class="px-6 pt-3 d-inline-flex w-100 justify-content-between">
+            <div style="width: 90%;">
+                <input class="form-control" placeholder="@ScannerPlaceholder"
+                @bind="@ScannerInput" @bind:event="oninput" @onkeyup="ScanEvent" @ref="ScannerInputRef" disabled="@IsDisabled" @onfocus="OnInputFocus" @onblur="OnInputBlur" />
+            </div>
+            <div class="pl-6">
+                <MudButton StartIcon="@Icons.Material.Filled.Search" Class="rounded-0" Style="height: 40px" OnClick="@(async () => await ProcessScannedBarcode(_cts.Token))" Variant="Variant.Filled" Color="Color.Dark" Disabled="@IsDisabled">Enter</MudButton>
+            </div>
+        </div>
+
+        <div class="px-6 py-2">
+            @if (NoResultFromScannedBarcode)
+            {
+                <p class="mb-0" style="color: #F44336">
+                    <span>No response from scanned barcode</span>
+                </p>
+            }
+
+            @if (!string.IsNullOrEmpty(ScannerNotification.LastScannedBarcodeResult))
+            {
+                <p class="mb-0">
+                    <strong>Last Scanned Result: </strong>
+                    <span>@ScannerNotification.LastScannedBarcodeResult</span>
+                </p>
+            }
+        </div>
+    </MudPaper>
+</div>
+
+@code {
+    private ElementReference ScannerInputRef;
+    private string? ScannerInput;
+
+    [CascadingParameter(Name = "ScannerNotification")]
+    public ScannerNotificationPlaceholder ScannerNotification { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback<string> OnBarcodeScanned { get; set; }
+
+    private string ScannerPlaceholder = "Scan here";
+    private string UserInfoPanelBg = "user-info-panel-info";
+    private string UserInfoPanelIcon = Icons.Material.Filled.Info;
+    private string UserInfoPanelMessage = "Scan barcode to begin";
+
+    private bool IsDisabled { get; set; }
+    private bool NoResultFromScannedBarcode { get; set; }
+
+    protected override void OnInitialized()
+    {
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await ScannerInputRef.FocusAsync();
+        }
+    }
+
+    public async Task ScannerFocusAsync()
+    {
+        try
+        {
+            await ScannerInputRef.FocusAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "ScannerInputRef Focus failed");
+        }
+    }
+
+    public async Task ScanEvent(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            IsDisabled = true;
+            StateHasChanged();
+
+            try
+            {
+                await ProcessScannedBarcode(_cts.Token);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, $"An error occured when scanning a barcode at {nameof(ScanEvent)}");
+                ScannerInput = string.Empty;
+                IsDisabled = false;
+                await ScannerFocusAsync();
+                await Task.Delay(1);
+            }
+        }
+    }
+
+    public async Task ProcessScannedBarcode(CancellationToken ct)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(ScannerInput))
+            {
+                NoResultFromScannedBarcode = true;
+                ScannerNotification.LastScannedBarcodeResult = null;
+                return;
+            }
+            else
+            {
+                NoResultFromScannedBarcode = false;
+                ScannerNotification.LastScannedBarcodeResult = ScannerInput;
+
+                await OnBarcodeScanned.InvokeAsync(ScannerInput);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "An error occured when scanning a barcode");
+        }
+        finally
+        {
+            ScannerInput = string.Empty;
+            IsDisabled = false;
+
+            if (!ScannerNotification.ExcapeStandardScanLogic)
+            {
+                await ScannerFocusAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+    }
+
+    private void OnInputFocus()
+    {
+        UserInfoPanelBg = "user-info-panel-info";
+        UserInfoPanelIcon = Icons.Material.Filled.Info;
+        UserInfoPanelMessage = ScannerNotification.OnInputFocusMessage;
+        ScannerPlaceholder = ScannerNotification.OnInputFocusPaceholder;
+    }
+
+    private void OnInputBlur()
+    {
+        UserInfoPanelBg = "user-info-panel-warning";
+        UserInfoPanelIcon = Icons.Material.Filled.WarningAmber;
+        UserInfoPanelMessage = ScannerNotification.OnInputBlurMessage;
+        ScannerPlaceholder = ScannerNotification.OnInputBlurPaceholder;
+    }
+}

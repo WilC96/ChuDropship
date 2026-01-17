@@ -1,0 +1,57 @@
+@using Shared.Model.BigCommerce.OpeningTimes;
+@using global::Shared.Model.BigCommerce;
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.DeleteForever" Style="margin-bottom:4px" />
+            Delete Special Hour Item?
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudTextField Value="@location.Label" Label="Location" ReadOnly="true" />
+        <MudTextField Value="@specialHours.Label" Label="Label" ReadOnly="true" />
+        <MudTextField Value="@specialHours.Date" Label="Date" ReadOnly="true" />
+        <MudTextField Value="@OpeningTimes" Label="Opening Times" ReadOnly="true" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton Class="chu-ot-button rounded-0" Color="Color.Error"
+                   OnClick="DeleteSpecialHourItem">Delete</MudButton>
+        <MudButton Class="chu-ot-button rounded-0"
+                   OnClick="Cancel">Cancel</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public CancellationToken ct { get; set; } = default!;
+
+    [Parameter]
+    public Location location { get; set; } = default!;
+
+    [Parameter]
+    public SpecialHours specialHours { get; set; } = default!;
+
+    private string OpeningTimes { get; set; } = default!;
+
+    protected override Task OnInitializedAsync()
+    {
+        OpeningTimes = specialHours.Open ?
+        $"{specialHours.Opening} - {specialHours.Closing}" : "Closed";
+
+        StateHasChanged();
+        return base.OnInitializedAsync();
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private void DeleteSpecialHourItem()
+    {
+        Snackbar.Add("Special Hours Item Deleted", Severity.Success);
+        MudDialog.Close(DialogResult.Ok(specialHours.Id));
+    }
+}

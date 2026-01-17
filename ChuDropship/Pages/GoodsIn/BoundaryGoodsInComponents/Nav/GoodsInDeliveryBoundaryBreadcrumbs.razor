@@ -1,0 +1,9 @@
+<MudBreadcrumbs Items="_items"></MudBreadcrumbs>
+
+@code {
+    private List<BreadcrumbItem> _items = new List<BreadcrumbItem>
+    {
+        new BreadcrumbItem("Boundary", href: "Goods-in/Boundary", icon: Icons.Material.Filled.AddHomeWork),
+        new BreadcrumbItem("Despatch", href: null, disabled: true, icon: Icons.Material.Filled.LocalShipping)
+    };
+}

@@ -1,0 +1,471 @@
+@page "/Customer-history/Home"
+
+@using System.Security.Claims;
+@using ChuDropship.Client.Interlink;
+@using System.Text.Json;
+@using System.ComponentModel.DataAnnotations;
+@using ChuDropship.CustomerHistory.BL;
+@using ChuDropship.Pages.CustomerHistory.CustomerHistoryComponents;
+@using System.Globalization;
+@using System.Text.RegularExpressions;
+@using global::Shared.Model.DTOs.CustomerHistory;
+@using global::Shared.Model.Interlink.CustomerHistory;
+@using global::Shared.Model.StoreCodes;
+@using global::Shared.StateContainers.Documentation;
+@using global::Shared.StateContainers.UserInfo;
+
+@inherits BaseCompClass
+
+<head>
+    <link href="css/components/customer.History.css" rel="stylesheet" />
+</head>
+
+<PageTitle>Chu Dropship - Customer History</PageTitle>
+
+<div class="page">
+    <main>
+        @if (!string.IsNullOrEmpty(UserInfoService.BranchCode) && !string.IsNullOrEmpty(UserInfoService.BranchName))
+        {
+            <div class="d-flex justify-content-between">
+                <MudText Typo="Typo.h4" Style="white-space:nowrap;padding-bottom:5px">
+                    Customer History
+                </MudText>
+
+                <MudText Class="pt-2" Typo="Typo.h5" Style="white-space:nowrap;padding-bottom:5px">
+                    Hello, @UserInfoService.BranchName (@UserInfoService.BranchCode)
+                </MudText>
+            </div>
+        }
+        else if (!string.IsNullOrEmpty(UserInfoService.UserName))
+        {
+            <div class="d-flex justify-content-between">
+                <MudText Typo="Typo.h4" Style="white-space:nowrap;padding-bottom:5px">
+                    Customer History
+                </MudText>
+
+                <MudText Class="pt-2" Typo="Typo.h5" Style="white-space:nowrap;padding-bottom:5px">
+                    @UserInfoService.UserName
+                </MudText>
+            </div>
+        }
+        else
+        {
+            <MudText Typo="Typo.h4" Style="white-space:nowrap;padding-bottom:5px">
+                Customer History
+            </MudText>
+        }
+
+        <div style="margin-top:13px;">
+            <MudPaper Elevation="1" Square="true">
+                <EditForm Model="@CustomerHistorySearchModel" OnValidSubmit="RunSearch">
+                    <div class="row justify-content-center align-items-start pb-1">
+                        <div class="d-flex px-1 align-items-start col-12 col-md-6 col-xl-4">
+                            <div class="pt-2 px-1 my-1 flex-grow-1">
+                                <MudTextField @bind-Value="CustomerHistorySearchModel.Surname"
+                                              MaxLength="30"
+                                              Clearable="true"
+                                              Margin="Margin.Dense"
+                                              Disabled="IsDisabled"
+                                              Error="@IsErrorState"
+                                              ErrorText="@(!string.IsNullOrEmpty(SurnameError) ? SurnameError : "")"
+                                              Label="Surname"
+                                              Variant="Variant.Outlined"
+                                              Adornment="Adornment.End"
+                                              AdornmentIcon="@Icons.Material.Filled.Person"
+                                @ref="SurnameSearchRef" />
+                            </div>
+                            <MudCheckBox @bind-Checked="@CustomerHistorySearchModel.ExactMatch" T="bool" Label="Exact" Class="pt-6 pr-1" />
+                        </div>
+
+                        <div class="px-1 col-12 col-md-3">
+                            <div class="pt-2 px-1 my-1">
+                                <MudTextField @bind-Value="CustomerHistorySearchModel.PostCode"
+                                              MaxLength="30"
+                                              Clearable="true"
+                                              Margin="Margin.Dense"
+                                              Disabled="IsDisabled"
+                                              Error="@IsErrorState"
+                                              ErrorText="@(!string.IsNullOrEmpty(PostCodeError) ? PostCodeError : "")"
+                                              Label="Post Code"
+                                              Variant="Variant.Outlined"
+                                              Adornment="Adornment.End"
+                                              AdornmentIcon="@Icons.Material.Filled.LocationSearching" />
+                            </div>
+                        </div>
+
+                        <div class="px-1 col-12 col-md-3">
+                            <div class="pt-2 px-1 my-1">
+                                <MudTextField @bind-Value="CustomerHistorySearchModel.CustomerNumber"
+                                              MaxLength="30"
+                                              Clearable="true"
+                                              Margin="Margin.Dense"
+                                              Disabled="IsDisabled"
+                                              Error="@IsErrorState"
+                                              ErrorText="@(!string.IsNullOrEmpty(CustomerNumberError) ? CustomerNumberError : "")"
+                                              Label="Customer Number"
+                                              Variant="Variant.Outlined"
+                                              Adornment="Adornment.End"
+                                              AdornmentIcon="@Icons.Material.Filled.Numbers" />
+                            </div>
+                        </div>
+
+                        <div class="pt-5 px-2 mb-2 col-auto col-xl-2 d-flex justify-content-center">
+                            <MudButton Class="rounded-0" Style="height: 40px;" Size="Size.Large" ButtonType="ButtonType.Submit"
+                                       Variant="Variant.Outlined" Color="Color.Dark" StartIcon="@Icons.Material.Filled.Search">Search</MudButton>
+                        </div>
+                    </div>
+                </EditForm>
+            </MudPaper>
+
+            <div class="mt-6">
+
+                @if (!HaveSearched)
+                {
+
+                }
+                else if (IsLoading)
+                {
+                    <div>
+                        <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-7" />
+                    </div>
+                }
+                else
+                {
+                    if (CustomerHistorySearchResults is null || !CustomerHistorySearchResults.Any())
+                    {
+                        <div>
+                            <MudText Class="home-button-text" Typo="Typo.subtitle1">No results from search</MudText>
+                        </div>
+                    }
+                    else
+                    {
+                        <MudTable Class="mb-5" Items="@CustomerHistorySearchResults" Dense="true"
+                                  RowsPerPage="25"
+                                  Square="true"
+                                  Bordered="true"
+                                  Hover="true"
+                                  ReadOnly="true"
+                                  SortLabel="Sort By"
+                                  Striped="true"
+                                  Filter="new Func<CustomerDetailUsingDatetime,bool>(FilterFunc)"
+                                  OnRowClick="RowClickEvent"
+                                  T="CustomerDetailUsingDatetime">
+                            <ToolBarContent>
+                                <MudText Typo="Typo.h6">Customers Found (@CustomerHistorySearchResults.Count())</MudText>
+                                <MudSpacer />
+                                <MudTextField @bind-Value="@FilterResultsString"
+                                              Immediate="true"
+                                              Placeholder="Filter Results"
+                                              Adornment="Adornment.Start"
+                                              AdornmentIcon="@Icons.Material.Filled.Search"
+                                              IconSize="Size.Medium"
+                                              Class="mt-0 pt-0"></MudTextField>
+                                <MudSpacer />
+                            </ToolBarContent>
+                            <ColGroup>
+                                <col />
+                                <col />
+                                <col />
+                                <col />
+                                <col />
+                                <col />
+                                <col />
+                                <col />
+                            </ColGroup>
+                            <HeaderContent>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<CustomerDetailUsingDatetime, object>(x=>x.CustomerRef!)">Customer Ref</MudTableSortLabel></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<CustomerDetailUsingDatetime, object>(x=>x.TitleCode!)">Title</MudTableSortLabel></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<CustomerDetailUsingDatetime, object>(x=>x.FirstName!)">First Name</MudTableSortLabel></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<CustomerDetailUsingDatetime, object>(x=>x.LastName!)">Last Name</MudTableSortLabel></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<CustomerDetailUsingDatetime, object>(x=>x.AddressLine1!)">AddressLine1</MudTableSortLabel></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<CustomerDetailUsingDatetime, object>(x=>x.PostCode!)">PostCode</MudTableSortLabel></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<CustomerDetailUsingDatetime, object>(x=>x.Country!)">Country</MudTableSortLabel></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel InitialDirection="SortDirection.Descending" SortBy="new Func<CustomerDetailUsingDatetime, object>(x=>x.LastSale!)">Last Sale</MudTableSortLabel></MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd DataLabel="CustomerRef">
+                                    @(context?.CustomerRef ?? "N/A")
+                                </MudTd>
+                                <MudTd DataLabel="TitleCode">
+                                    @(context?.TitleCode ?? "N/A")
+                                </MudTd>
+                                <MudTd DataLabel="FirstName">
+                                    @(context!.FirstName ?? "N/A")
+                                </MudTd>
+                                <MudTd DataLabel="LastName">
+                                    @(context!.LastName ?? "N/A")
+                                </MudTd>
+                                <MudTd DataLabel="AddressLine1">
+                                    @(context!.AddressLine1 ?? "N/A")
+                                </MudTd>
+                                <MudTd DataLabel="PostCode">
+                                    @(context!.PostCode ?? "N/A")
+                                </MudTd>
+                                <MudTd DataLabel="Country">
+                                    @(context!.Country ?? "N/A")
+                                </MudTd>
+                                <MudTd DataLabel="LastSale">
+                                    @(context!.LastSale.HasValue ? context!.LastSale.Value.ToString("dd/MM/yy") : "N/A")
+                                </MudTd>
+                            </RowTemplate>
+                            <PagerContent>
+                                <MudTablePager />
+                            </PagerContent>
+                        </MudTable>
+                    }
+                }
+            </div>
+        </div>
+    </main>
+</div>
+
+@code {
+    [Inject]
+    public IDialogService? _dialogService { get; set; }
+
+    [Inject]
+    public ISnackbar _snackbar { get; set; } = default!;
+
+    [Inject]
+    public NavigationManager _navigationManager { get; set; } = default!;
+
+    [Inject]
+    private IInterlinkClient _interlinkClient { get; set; } = default!;
+
+    [Inject]
+    private ICustomerDetailsService _customerDetailsService { get; set; } = default!;
+
+    [Inject]
+    private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = default!;
+
+    [Inject]
+    private DocumentationState _documentationState { get; set; } = default!;
+
+    [Inject]
+    private UserInfoStateService UserInfoService { get; set; } = default!;
+
+    private CustomerHistorySearchModelDto CustomerHistorySearchModel = new();
+
+    private ValidationContext? ValidationContext;
+    protected List<ValidationResult>? ValidationResults;
+
+    private string? PostCodeError { get; set; } = "";
+    private string? SurnameError { get; set; } = "";
+    private string? CustomerNumberError { get; set; } = "";
+
+    private IEnumerable<CustomerDetailUsingDatetime> CustomerHistorySearchResults = new List<CustomerDetailUsingDatetime>();
+
+    private string FilterResultsString = "";
+    private MudTextField<string?> SurnameSearchRef = default!;
+
+    private bool IsDisabled { get; set; }
+    private bool IsErrorState { get; set; }
+
+    private bool IsLoading { get; set; }
+
+    private bool HaveSearched { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _documentationState.SetDocumentationUrlCustomerHistory();
+
+        StateHasChanged();
+        await Task.Delay(1);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            Log.Information("CustomerHistoryHome FocusAsync");
+            await SurnameSearchRef.FocusAsync();
+        }
+    }
+
+    private async Task RunSearch()
+    {
+        if (!Validator.TryValidateObject(CustomerHistorySearchModel,
+            ValidationContext ??= new(CustomerHistorySearchModel),
+            ValidationResults = new(),
+            validateAllProperties: true))
+        {
+            PostCodeError = ValidationResults is not null ?
+                                                (ValidationResults.Any(vr => vr.ErrorMessage is not null && vr.ErrorMessage.Contains("Post")) ?
+                                                ValidationResults.FirstOrDefault(vr => vr.ErrorMessage!.Contains("Post"))!.ErrorMessage : (ValidationResults.Count < 2 ?
+                                                "" : (ValidationResults.Where(vr => vr.ErrorMessage!.Contains("required"))!.Any() ?
+                                                ValidationResults.FirstOrDefault(vr => vr.ErrorMessage!.Contains("required"))!.ErrorMessage : ""))) : "";
+
+            SurnameError = ValidationResults is not null ?
+                                                (ValidationResults.Any(vr => vr.ErrorMessage is not null && vr.ErrorMessage.Contains("Surname")) ?
+                                                ValidationResults.FirstOrDefault(vr => vr.ErrorMessage!.Contains("Surname"))!.ErrorMessage : (ValidationResults.Count < 2 ?
+                                                "" : (ValidationResults.Where(vr => vr.ErrorMessage!.Contains("required"))!.Any() ?
+                                                ValidationResults.FirstOrDefault(vr => vr.ErrorMessage!.Contains("required"))!.ErrorMessage : ""))) : "";
+
+            CustomerNumberError = ValidationResults is not null ?
+                                                (ValidationResults.Any(vr => vr.ErrorMessage is not null && vr.ErrorMessage.Contains("Customer")) ?
+                                                ValidationResults.FirstOrDefault(vr => vr.ErrorMessage!.Contains("Customer"))!.ErrorMessage : (ValidationResults.Count < 2 ?
+                                                "" : (ValidationResults.Where(vr => vr.ErrorMessage!.Contains("required"))!.Any() ?
+                                                ValidationResults.FirstOrDefault(vr => vr.ErrorMessage!.Contains("required"))!.ErrorMessage : ""))) : "";
+
+            IsErrorState = true;
+            StateHasChanged();
+            return;
+        }
+        else
+        {
+            IsErrorState = false;
+        }
+
+        HaveSearched = true;
+        IsLoading = true;
+        StateHasChanged();
+
+        var postCode = !string.IsNullOrEmpty(CustomerHistorySearchModel.PostCode) ? CustomerHistorySearchModel.PostCode : "";
+        var surName = !string.IsNullOrEmpty(CustomerHistorySearchModel.Surname) ? CustomerHistorySearchModel.Surname : "";
+        var customerNumber = !string.IsNullOrEmpty(CustomerHistorySearchModel.CustomerNumber) ? CustomerHistorySearchModel.CustomerNumber : "";
+        var exact = CustomerHistorySearchModel.ExactMatch ? "checked" : "";
+
+        var customerSearchResponse = await _interlinkClient.CustomerSearchAsync(postCode!, surName!, customerNumber!, exact, _cts.Token);
+
+        if (customerSearchResponse is not null &&
+            customerSearchResponse.CustomerDetailsResponseFirstChild is not null &&
+            customerSearchResponse.CustomerDetailsResponseFirstChild.CustomerDetailsResponseSecondChild is not null &&
+            customerSearchResponse.CustomerDetailsResponseFirstChild.CustomerDetailsResponseSecondChild.Customers.Any())
+        {
+            if (CustomerHistorySearchModel.ExactMatch && !string.IsNullOrEmpty(surName))
+            {
+                CustomerHistorySearchResults = customerSearchResponse.CustomerDetailsResponseFirstChild.CustomerDetailsResponseSecondChild.Customers
+                    .Where(c => !string.IsNullOrEmpty(c.LastName) && c.LastName.ToLower().Equals(surName.ToLower()))
+                    .Select(c => new CustomerDetailUsingDatetime
+                        {
+                            CustomerRef = c.CustomerRef,
+                            TitleCode = c.TitleCode,
+                            FirstName = c.FirstName,
+                            LastName = c.LastName,
+                            AddressLine1 = c.AddressLine1,
+                            PostCode = c.PostCode,
+                            Country = c.Country,
+                            LastSale = DateTime.TryParseExact(c.LastSale, "dd/MM/yy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate)
+                                                ? (DateTime?)parsedDate
+                                                : (DateTime?)null
+                        });
+            }
+            else if (!CustomerHistorySearchModel.ExactMatch && !string.IsNullOrEmpty(surName))
+            {
+                CustomerHistorySearchResults = customerSearchResponse.CustomerDetailsResponseFirstChild.CustomerDetailsResponseSecondChild.Customers
+                    .Where(c => !string.IsNullOrEmpty(c.LastName) && c.LastName.ToLower().Contains(surName.ToLower()))
+                    .Select(c => new CustomerDetailUsingDatetime
+                        {
+                            CustomerRef = c.CustomerRef,
+                            TitleCode = c.TitleCode,
+                            FirstName = c.FirstName,
+                            LastName = c.LastName,
+                            AddressLine1 = c.AddressLine1,
+                            PostCode = c.PostCode,
+                            Country = c.Country,
+                            LastSale = DateTime.TryParseExact(c.LastSale, "dd/MM/yy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate)
+                                            ? (DateTime?)parsedDate
+                                            : (DateTime?)null
+                        });
+            }
+            else
+            {
+                CustomerHistorySearchResults = customerSearchResponse.CustomerDetailsResponseFirstChild.CustomerDetailsResponseSecondChild.Customers
+                    .Select(c => new CustomerDetailUsingDatetime
+                        {
+                            CustomerRef = c.CustomerRef,
+                            TitleCode = c.TitleCode,
+                            FirstName = c.FirstName,
+                            LastName = c.LastName,
+                            AddressLine1 = c.AddressLine1,
+                            PostCode = c.PostCode,
+                            Country = c.Country,
+                            LastSale = DateTime.TryParseExact(c.LastSale, "dd/MM/yy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate)
+                                                ? (DateTime?)parsedDate
+                                                : (DateTime?)null
+                        });
+            }
+        }
+        else
+        {
+            CustomerHistorySearchResults = new List<CustomerDetailUsingDatetime>();
+        }
+
+        IsLoading = false;
+        StateHasChanged();
+    }
+
+    private static bool IsDateInCorrectFormat(string input)
+    {
+        string pattern = @"^\d{2}/\d{2}/\d{2}$";
+
+        return Regex.IsMatch(input, pattern);
+    }
+
+    private bool FilterFunc(CustomerDetailUsingDatetime element) => FilterFuncSearch(element, FilterResultsString);
+
+    private bool FilterFuncSearch(CustomerDetailUsingDatetime element, string filterResults)
+    {
+        bool returnProduct = false;
+
+        if (string.IsNullOrEmpty(filterResults))
+        {
+            returnProduct = true;
+        }
+        else if (element.CustomerRef!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.TitleCode!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.FirstName!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.LastName!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.AddressLine1!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.PostCode!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.Country!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.LastSale is not null && element.LastSale.ToString()!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+
+        return returnProduct;
+    }
+
+    private async Task RowClickEvent(TableRowClickEventArgs<CustomerDetailUsingDatetime> tableRowClickEventArgs)
+    {
+        var customerRef = tableRowClickEventArgs.Item.CustomerRef;
+
+        if (!string.IsNullOrEmpty(customerRef))
+        {
+            //_navigationManager.NavigateTo($"Customer-history/Customer-details?CustomerRef={customerRef}");
+
+            var modalParams = new DialogParameters();
+            modalParams.Add("CustomerRef", customerRef);
+
+            var modalOptions = new DialogOptions()
+                {
+                    MaxWidth = MaxWidth.False,
+                    BackgroundClass = "chu-blurry-background-dialog"
+                };
+
+            await _dialogService!.ShowAsync<CustomerDetailsDialog>("Customer Details", modalParams, modalOptions);
+        }
+    }
+}

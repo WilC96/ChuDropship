@@ -1,0 +1,272 @@
+@using ChuDropship.Client.Interlink;
+@using ChuDropship.CustomerHistory.BL;
+@using ChuDropship.Extensions
+@using ChuDropship.GoodsIn.BL
+@using ChuDropship.ISM.BL.Services
+@using ChuDropship.SqlDataAccess.MSBC
+@using ChuDropship.SqlDataAccess.StockAdjustments
+@using Serilog;
+@using System.Globalization;
+@using System.Text.Json;
+@using global::Shared.Model.DTOs.CustomerHistory;
+@using global::Shared.Model.DTOs.ISM
+@using global::Shared.Model.DTOs.StockEnquiry;
+@using global::Shared.Model.Interlink.CustomerHistory;
+@using global::Shared.Model.Pages.Returns
+@using global::Shared.Model.SSMS.ISM
+@inherits BaseCompClass
+
+<head>
+    <link href="css/components/internal.Stock.Movement.Details.css" rel="stylesheet" />
+</head>
+
+<MudDialog Gutters="false">
+    <TitleContent>
+        <div class="d-flex justify-content-between align-items-center">
+            <MudText Typo="Typo.h5">Viewing @($"RETURNS{CurrentReturnsHeader?.Id.ToString()!.PadLeft(7, '0')}")</MudText>
+            <div style="display: flex; align-items: flex-start;">
+                @* <div class="px-4">
+                <MudButton Class="refresh-button rounded-0 pb-1"
+                Style="padding-top: 8px"
+                OnClick="() => PrintIsmDetails(Ism!.Id)"
+                Variant="Variant.Text"
+                StartIcon="@Icons.Material.Filled.Print"
+                Color="Color.Dark"
+                Size="Size.Large">Print</MudButton>
+                </div> *@
+                <MudButtonGroup Style="padding-top: 2px" Size="Size.Large" DropShadow="false" Variant="Variant.Text">
+                    <MudIconButton OnClick="ScrollTop" Icon="@Icons.Material.Filled.VerticalAlignTop" Size="Size.Large"></MudIconButton>
+                    <MudIconButton OnClick="ScrollUp" Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Large"></MudIconButton>
+                    <MudIconButton OnClick="ScrollDown" Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Large"></MudIconButton>
+                    <MudIconButton OnClick="ScrollBottom" Icon="@Icons.Material.Filled.VerticalAlignBottom" Size="Size.Large"></MudIconButton>
+                </MudButtonGroup>
+
+                <MudIconButton Class="ism-details-close ml-4" Icon="@Icons.Material.Filled.Clear" Size="Size.Large" Color="Color.Dark" OnClick="Cancel" />
+            </div>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <MudContainer Style="max-height: calc(100vh - 160px); overflow-y: auto">
+            @if (IsLoading)
+            {
+                <div>
+                    <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-7" />
+                </div>
+            }
+            else
+            {
+                <MudTable Class="my-2" Elevation="1" Items="@Lines" Dense="true"
+                          RowsPerPage="25"
+                          Square="true"
+                          Bordered="true"
+                          Hover="true"
+                          ReadOnly="true"
+                          SortLabel="Sort By"
+                          Striped="true"
+                          Filter="new Func<ReturnsLine, bool>(FilterFunc)"
+                          OnRowClick="RowClickEvent"
+                          T="ReturnsLine">
+                    <ToolBarContent>
+                        <MudText Typo="Typo.h6">Lines (@Lines.Count())</MudText>
+                        <MudSpacer />
+                        <MudTextField @bind-Value="@FilterResultsString"
+                                      Immediate="true"
+                                      Placeholder="Filter Results"
+                                      Adornment="Adornment.Start"
+                                      AdornmentIcon="@Icons.Material.Filled.Search"
+                                      IconSize="Size.Medium"
+                                      Class="mt-0 pt-0 print-hidden"></MudTextField>
+                        <MudSpacer />
+                    </ToolBarContent>
+                    <ColGroup>
+                        <col />
+                        <col />
+                        <col />
+                        <col />
+                        <col />
+                    </ColGroup>
+                    <HeaderContent>
+                        <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel InitialDirection="SortDirection.Descending" SortBy="new Func<ReturnsLine, object>(x=>x.Sku!)">Product</MudTableSortLabel></MudTh>
+                        <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<ReturnsLine, object>(x=>x.Qty!)">Qty</MudTableSortLabel></MudTh>
+                        <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<ReturnsLine, object>(x=>x.LocationCode!)">LC</MudTableSortLabel></MudTh>
+                        <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<ReturnsLine, object>(x=>x.BinCode!)">Bin Code</MudTableSortLabel></MudTh>
+                        <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<ReturnsLine, object>(x=>x.LineNote!)">Line Note</MudTableSortLabel></MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        @{
+                            string? productDesc = context.Sku ?? "N/A";
+
+                            if (!string.IsNullOrEmpty(context.ProductDescription))
+                            {
+                                productDesc = $"{context.Sku} - {context.ProductDescription}";
+                            }
+                        }
+                        <MudTd>
+                            @(ChuDropshipStringHelper.TruncateStringInclCutWords(productDesc, 45))
+                        </MudTd>
+                        <MudTd>
+                            @(context!.Qty)
+                        </MudTd>
+                        <MudTd>
+                            @(context!.LocationCode ?? "N/A")
+                        </MudTd>
+                        <MudTd>
+                            @(context!.BinCode ?? "N/A")
+                        </MudTd>
+                        <MudTd>
+                            @(context!.LineNote ?? "N/A")
+                        </MudTd>
+                    </RowTemplate>
+                    <PagerContent>
+                        <MudTablePager />
+                    </PagerContent>
+                </MudTable>
+            }
+        </MudContainer>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public ReturnsHeader? CurrentReturnsHeader { get; set; } = null;
+
+    [Inject]
+    private IDialogService _dialogService { get; set; } = default!;
+
+    [Inject]
+    private IReadOnlyStockAdjustmentsRepo _readOnlyReturnsRepo { get; set; } = default!;
+
+    [Inject]
+    private IMsbcViewService _msbcViewService { get; set; } = default!;
+
+    [Inject]
+    private IIsmFactoryService _ismFactoryService { get; set; } = default!;
+
+    [Inject]
+    public IJSRuntime _js { get; set; } = default!;
+
+    private List<ReturnsLine> Lines { get; set; } = new();
+    private List<string> LinesSkus { get; set; } = new();
+
+    private string FilterResultsString = "";
+
+    private bool IsLoading { get; set; } = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (CurrentReturnsHeader is not null)
+        {
+            var returnLines = await _readOnlyReturnsRepo.SelectStockAdjustmentsLinesListAsync(_cts.Token, headerId: CurrentReturnsHeader.Id);
+
+            if (returnLines?.Any() ?? false)
+            {
+                foreach (var line in returnLines.Where(l => l is not null))
+                {
+                    Lines.Add(_ismFactoryService.MapStockAdjustmentLineDtoToReturnLinesModel(line));
+
+                    if (!string.IsNullOrEmpty(line.SKU))
+                    {
+                        LinesSkus.Add(line.SKU);
+                    }
+                }
+            }
+
+            var linesInfo = await _msbcViewService.GetMsbcItemBarcodesBySkusAsync(LinesSkus, _cts.Token);
+
+            if (linesInfo?.Any() ?? false)
+            {
+                Lines = Lines.Select(line =>
+                {
+                    var matchingInfo = linesInfo.FirstOrDefault(info => info.SKU == line.Sku);
+                    if (!string.IsNullOrEmpty(matchingInfo?.Description))
+                    {
+                        line.ProductDescription = matchingInfo.Description;
+                    }
+                    return line;
+                }).ToList();
+            }
+        }
+
+        IsLoading = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private bool FilterFunc(ReturnsLine element) => FilterFuncSearch(element, FilterResultsString);
+
+    private bool FilterFuncSearch(ReturnsLine element, string filterResults)
+    {
+        bool returnProduct = false;
+
+        if (element.Id is not null && element.Id.ToString()!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        if (!string.IsNullOrEmpty(element.ProductDescription) && element.ProductDescription.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.Sku!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.Qty.HasValue && element.Qty.ToString()!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.LocationCode!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.BinCode!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.LineNote!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+
+        return returnProduct;
+    }
+
+    private string GetStatusLabel(int? statusId)
+    {
+        return statusId switch
+        {
+            (int)IsmHeaderStatus.New => "New",
+            (int)IsmHeaderStatus.InProgress => "In Progress",
+            (int)IsmHeaderStatus.Pending => "Pending",
+            (int)IsmHeaderStatus.Discrepancy => "Discrepancy",
+            (int)IsmHeaderStatus.Confirmed => "Confirmed",
+            (int)IsmHeaderStatus.Cancelled => "Cancelled",
+            (int)IsmHeaderStatus.Errored => "Errored",
+            _ => "Unknown"
+        };
+    }
+
+    private async Task ScrollUp() => await ScrollTable("up");
+
+    private async Task ScrollDown() => await ScrollTable("down");
+
+    private async Task ScrollTop() => await ScrollTable("top");
+
+    private async Task ScrollBottom() => await ScrollTable("bottom");
+
+    private async Task ScrollTable(string direction)
+    {
+        if (_js is not null)
+        {
+            await _js.InvokeVoidAsync("scrollTable", direction, ".mud-container");
+        }
+    }
+
+    private void RowClickEvent(TableRowClickEventArgs<ReturnsLine> customerOrder)
+    {
+        // Do nothing to disable row clicks and override default
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ChuDropship.Client.BigCommerce\ChuDropship.Client.BigCommerce.csproj" />
+    <ProjectReference Include="..\ChuDropship.Client.Interlink\ChuDropship.Client.Interlink.csproj" />
+    <ProjectReference Include="..\ChuDropship.OpeningTimes.BL\ChuDropship.OpeningTimes.BL.csproj" />
+    <ProjectReference Include="..\ChuDropship.StockEnquiry.BL\ChuDropship.StockEnquiry.BL.csproj" />
+    <ProjectReference Include="..\Shared\Shared.csproj" />
+  </ItemGroup>
+
+</Project>

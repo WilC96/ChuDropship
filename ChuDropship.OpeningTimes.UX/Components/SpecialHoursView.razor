@@ -1,0 +1,134 @@
+@using Serilog;
+@using Shared.Model.BigCommerce.OpeningTimes;
+@using global::Shared.Model.BigCommerce;
+
+@inject ISnackbar Snackbar
+@inject IDialogService _dialogService
+
+<div style="min-width:452px">
+    <MudDialog>
+        <TitleContent>
+            @if (location.SpecialHours.Any())
+            {
+                <MudText Typo="Typo.h6">
+                    @location.Label Special Hours
+                </MudText>
+            }
+            else
+            {
+                <MudText Typo="Typo.h6">
+                    No special hours for @location.Label
+                </MudText>
+            }
+        </TitleContent>
+        <DialogContent>
+            <div style="display: flex;justify-content: center;flex-direction: column">
+                @foreach (var specialHoursItem in location.SpecialHours)
+                {
+                    <MudPaper Class="d-flex align-center pa-2 mx-2 my-2">
+                        <MudText Class="px-2" Style="margin-bottom:2px; white-space: nowrap;">@specialHoursItem.Label</MudText>
+                        <MudText Class="px-2" Style="margin-bottom:2px; white-space: nowrap;">@specialHoursItem.Date</MudText>
+                        <div style="display:inline-block">
+                            <MudButton Class="chu-ot-button rounded-0" Variant="Variant.Text" Color="Color.Error"
+                                   OnClick="@((e) => DeleteSpecialHours(specialHoursItem))">Delete</MudButton>
+                        </div>
+                        <div style="display:inline-block">
+                            <MudButton Class="chu-ot-button rounded-0" Variant="Variant.Text" Color="Color.Primary"
+                                   OnClick="@((e) => EditSpecialHours(specialHoursItem))">Update</MudButton>
+                        </div>
+                    </MudPaper>
+                }
+            </div>
+        </DialogContent>
+        <DialogActions>
+            <MudButton Class="chu-ot-button rounded-0" Color="Color.Success"
+                       OnClick="AddSpecialHours">Add</MudButton>
+            <MudButton Class="chu-ot-button rounded-0" Color="Color.Dark"
+                       OnClick="Ok">@CloseLabel</MudButton>
+        </DialogActions>
+    </MudDialog>
+</div>
+
+@code {
+    [CascadingParameter]
+    MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public CancellationToken ct { get; set; } = default!;
+
+    [Parameter]
+    public string storeHash { get; set; } = default!;
+
+    [Parameter]
+    public Location location { get; set; } = default!;
+
+    private string CloseLabel { get; set; } = "Close";
+
+    public async void AddSpecialHours()
+    {
+        var parameters = new DialogParameters();
+        parameters.Add("ct", ct);
+        parameters.Add("location", location);
+
+        var dialog = await _dialogService.ShowAsync<SpecialHoursAdd>("Add Special Hours", parameters);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            CloseLabel = "Done";
+            StateHasChanged();
+        }
+    }
+
+    private async void EditSpecialHours(SpecialHours specialHours)
+    {
+        var parameters = new DialogParameters();
+        parameters.Add("ct", ct);
+        parameters.Add("location", location);
+        parameters.Add("specialHours", specialHours);
+
+        var dialog = await _dialogService.ShowAsync<SpecialHoursEdit>("Edit Special Hours", parameters);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            var specialHoursObject = (SpecialHours)result.Data;
+
+            Guid.TryParse(specialHoursObject.Id.ToString(), out Guid deletedSpecialHourItem);
+
+            int index = location.SpecialHours.FindIndex(sh => sh.Id == deletedSpecialHourItem);
+
+            if (index != -1)
+            {
+                location.SpecialHours[index] = specialHoursObject;
+                CloseLabel = "Done";
+                StateHasChanged();
+            }
+            else
+            {
+                Snackbar.Add($"Error - Special hours for {location.Label} not updated", Severity.Error);
+                Log.Error("Should never happen - did not find matching index for updated special hours");
+            }
+        }
+    }
+
+    private async void DeleteSpecialHours(SpecialHours specialHours)
+    {
+        var parameters = new DialogParameters();
+        parameters.Add("ct", ct);
+        parameters.Add("location", location);
+        parameters.Add("specialHours", specialHours);
+
+        var dialog = await _dialogService.ShowAsync<SpecialHoursDelete>("Delete Special Hours", parameters);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            Guid.TryParse(result.Data.ToString(), out Guid deletedSpecialHourItem);
+            location.SpecialHours.RemoveAll(sh => sh.Id == deletedSpecialHourItem);
+            StateHasChanged();
+        }
+    }
+
+    private void Ok() => MudDialog.Close(DialogResult.Ok(true));
+}

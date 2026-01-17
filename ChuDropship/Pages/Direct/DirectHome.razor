@@ -1,0 +1,1620 @@
+@page "/Direct/Home"
+
+@using System.Security.Claims;
+@using ChuDropship.Client.Interlink;
+@using System.Text.Json;
+@using System.ComponentModel.DataAnnotations;
+@using ChuDropship.CustomerHistory.BL;
+@using ChuDropship.Direct.BL;
+@using ChuDropship.Extensions;
+@using ChuDropship.OpeningTimes.BL.Helpers;
+@using ChuDropship.OpeningTimes.BL.Services.Clients.Requestors;
+@using ChuDropship.Pages.CustomerHistory.CustomerHistoryComponents;
+@using System.Globalization;
+@using System.Text.RegularExpressions;
+@using ChuDropship.Pages.Direct.DirectComponents
+@using ChuDropship.Pages.Direct.DirectComponents.Dialogs;
+@using ChuDropship.Pages.Direct.DirectComponents.Loaders
+@using ChuDropship.SqlDataAccess;
+@using System.Diagnostics;
+@using System.Xml.Serialization;
+@using global::Shared.Model.BigCommerce.OpeningTimes;
+@using global::Shared.Model.DTOs.CustomerHistory;
+@using global::Shared.Model.DTOs.NewDirect;
+@using global::Shared.Model.Interlink.CustomerHistory;
+@using global::Shared.Model.SSMS.Direct;
+@using global::Shared.Model.StoreCodes;
+@using global::Shared.StateContainers.Documentation;
+@using global::Shared.StateContainers.UserInfo;
+
+@inherits BaseCompClass
+
+<head>
+    <link href="css/components/new.Direct.css" rel="stylesheet" />
+</head>
+
+<PageTitle>Chu Dropship - Direct</PageTitle>
+
+<div class="page">
+    <main>
+        <div class="d-flex justify-content-between">
+            <div class="row">
+                <div class="col-auto">
+                    <MudText Typo="Typo.h4" Style="white-space:nowrap;padding-bottom:5px">
+                        Raise Customer Order
+                    </MudText>
+                </div>
+                <div class="col-auto">
+                    <MudButton Class="rounded-0" OnClick="LaunchCustomerOrders"
+                               Size="Size.Large"
+                               Disabled="IsLoading"
+                               Variant="Variant.Outlined"
+                               Color="Color.Dark">View Orders</MudButton>
+                </div>
+                <AuthorizeView Policy="IsSystemsUser">
+                    <div class="col-auto">
+                        <MudButton Class="rounded-0" OnClick="LaunchCustomerOrdersHistorical"
+                                   Size="Size.Large"
+                                   Disabled="IsLoading"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Error">Queue Info</MudButton>
+                    </div>
+                </AuthorizeView>
+                @if (IsLoading)
+                {
+                    <div class="col-auto">
+                        <MudProgressCircular Color="Color.Dark" Indeterminate="true" />
+                    </div>
+                }
+            </div>
+
+            @if (!string.IsNullOrEmpty(UserInfoService.BranchName) && !string.IsNullOrEmpty(UserInfoService.BranchCode))
+            {
+                <MudText Class="pt-2" Typo="Typo.h5" Style="white-space:nowrap;padding-bottom:5px">
+                    Hello, @(ChuDropshipStringHelper.TruncateString(UserInfoService.BranchName, 14)) (@UserInfoService.BranchCode)
+                </MudText>
+            }
+            else if (!string.IsNullOrEmpty(UserInfoService.UserName))
+            {
+                <MudText Class="pt-2" Typo="Typo.h5" Style="white-space:nowrap;padding-bottom:5px">
+                    @UserInfoService.UserName
+                </MudText>
+            }
+        </div>
+
+        <AuthorizeView Policy="IsSystemsUser">
+            <div style="margin-top:13px;">
+                <MudPaper Outlined="true" Square="true">
+                    <div class="px-3 pb-1">
+                        <h5 class="pt-3" style="margin-bottom: 0;">
+                            Select Branch and Tansaction (Admin Only)
+                        </h5>
+                    </div>
+                    <div class="row px-4 py-1">
+                        <div class="d-flex pt-1 px-2 mb-1 align-items-start col-12 col-md-6">
+                            <div class="pr-2 flex-grow-1">
+                                <CascadingValue Name="IsLoading" Value="@IsLoading">
+                                    <CascadingValue Name="DeliverToSelectList" Value="@DeliverToSelectList.Select(dto => new DirectStoreAddressDto
+                                    {
+                                        Label = dto.Label,
+                                        Code = dto.Code
+                                    }).ToList()">
+                                        <DirectHeadOfficeTransactionsSelector OnTransactionsListSelected="OnTransactionsListSelectedSetNewTransactionsListAsync"></DirectHeadOfficeTransactionsSelector>
+                                    </CascadingValue>
+                                </CascadingValue>
+                            </div>
+                            <div class="px-3" style="padding-top: 2px; width: 130px;">
+                                <MudSwitch Value="@DisplayBranchPreviousDay"
+                                           T="bool"
+                                           Label="@DisplayBranchPreviousDayLabel"
+                                           Color="Color.Primary"
+                                           Disabled="!EnableBranchPreviousDaySwitch"
+                                           ValueChanged="(bool b) => TogglePreviousBranchDayTransaction(b)" />
+                            </div>
+                        </div>
+
+                        @if (AllTransactionsFromDat.Any())
+                        {
+                            <div class="pt-1 col-12 col-md-6">
+                                <CascadingValue Name="AllTransactionsFromDat" Value="@AllTransactionsFromDat">
+                                    <CascadingValue Name="CurrentReceiptNumber" Value="@CurrentTransactionInfo.TillReceiptNumber">
+                                        <CascadingValue Name="IsLoading" Value="@IsLoading">
+                                            <DirectHeadOfficeTransactionSelector OnTransactionSelected="FindTransaction" OnPreselectionCompleted="RefreshUi"></DirectHeadOfficeTransactionSelector>
+                                        </CascadingValue>
+                                    </CascadingValue>
+                                </CascadingValue>
+                            </div>
+                        }
+                    </div>
+                </MudPaper>
+            </div>
+        </AuthorizeView>
+
+        <div class="chu-top-border" style="margin-top:13px;">
+            <MudPaper Outlined="true" Square="true">
+                <div class="row px-3" style="padding-bottom:10px;">
+                    <div class="col-12 col-md-6">
+                        <h5 class="pt-3" style="margin-bottom: 0;">
+                            Select Transaction From Today
+                        </h5>
+                    </div>
+                    <div class="col-12 col-md-6 pt-1">
+                        <CascadingValue Name="AllTransactionsFromDat" Value="@AllTransactionsFromDat">
+                            <CascadingValue Name="CurrentReceiptNumber" Value="@CurrentTransactionInfo.TillReceiptNumber">
+                                <CascadingValue Name="IsLoading" Value="@IsLoading">
+                                    <DirectBranchTransactionSelector OnTransactionSelected="FindTransaction" OnPreselectionCompleted="RefreshUi"></DirectBranchTransactionSelector>
+                                </CascadingValue>
+                            </CascadingValue>
+                        </CascadingValue>
+                    </div>
+                </div>
+            </MudPaper>
+        </div>
+
+        @if (IsLoading)
+        {
+            <DirectHomeLoader />
+        }
+        else
+        {
+            <div class="mb-4">
+                <MudPaper Elevation="2" Square="true">
+                    <MudPaper Elevation="0" Square="true" Class=@($"{UserInfoPanelBg}")>
+                        <div class="row justify-content-between align-items-center">
+                            <div class="col-auto d-flex py-2 ml-3 mr-1">
+                                <MudIcon Icon="@UserInfoPanelIcon" Color="Color.Info"></MudIcon>
+                                <MudText Class="pl-1" Style="padding-top: 2px" Typo="Typo.body2">
+                                    @UserInfoPanelMessage
+                                </MudText>
+                            </div>
+
+                            <div class="col-auto py-2 mx-3">
+                                @if (!CanSendDirect())
+                                {
+                                    <MudButton Class="rounded-0" Disabled="true"
+                                               Variant="Variant.Filled" Color="Color.Info"
+                                               Size="Size.Large"
+                                               OnClick="UserConfirmAsync">No Products Selected</MudButton>
+                                }
+                                else
+                                {
+                                    <MudButton Class="rounded-0" Variant="Variant.Filled"
+                                               Color="Color.Info" Size="Size.Large"
+                                               OnClick="UserConfirmAsync">Submit Order (@(CurrentTransaction?.Products?.Count(p => p.DirectCheckBox) ?? 0))</MudButton>
+                                }
+                            </div>
+                        </div>
+                    </MudPaper>
+
+
+                    <div class="chu-till-info row px-4 pt-1">
+
+                        <div class="row col-12 col-md-6">
+                            <div class="col-12 col-sm-6">
+                                <div class="py-2 px-2 mx-1 mb-1 direct-home-field-container">
+                                    <div class="direct-home-field">
+                                        Direct Number
+                                    </div>
+                                    <div class="direct-home-value">
+                                        @(string.IsNullOrWhiteSpace(CurrentTransactionInfo.DirectNumber) ? "Not yet raised" : CurrentTransactionInfo.DirectNumber)
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-12 col-sm-6">
+                                <div class="py-2 px-2 mx-1 mb-1 direct-home-field-container">
+                                    <div class="direct-home-field">
+                                        Date and Time
+                                    </div>
+                                    <div class="direct-home-value">
+                                        @(string.IsNullOrWhiteSpace(CurrentTransactionInfo.DateAndTime) ? "-" : CurrentTransactionInfo.DateAndTime)
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-12 col-sm-6">
+                                <div class="py-2 px-2 mx-1 mb-1 direct-home-field-container">
+                                    <div class="direct-home-field">
+                                        Order Processed By
+                                    </div>
+                                    <div class="direct-home-value">
+                                        @(string.IsNullOrWhiteSpace(CurrentTransactionInfo.OrderProcessedBy1) ? "-" : CurrentTransactionInfo.OrderProcessedBy1)
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-12 col-sm-6">
+                                <div class="py-2 px-2 mx-1 mb-1 direct-home-field-container">
+                                    <div class="direct-home-field">
+                                        Order Processed By
+                                    </div>
+                                    <div class="direct-home-value">
+                                        @(string.IsNullOrWhiteSpace(CurrentTransactionInfo.OrderProcessedBy2) ? "-" : CurrentTransactionInfo.OrderProcessedBy2)
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <div class="d-flex p-2 mb-1 align-items-start col-12">
+                                <div class="pr-2 flex-grow-1">
+                                    <MudTextField @bind-Value="CurrentTransactionInfo.TillReceiptNumber"
+                                                  MaxLength="6"
+                                                  Clearable="true"
+                                                  Margin="Margin.Dense"
+                                                  Label="Till Receipt Number"
+                                                  Variant="Variant.Outlined" />
+                                </div>
+                                <div class="pt-1">
+                                    <MudButton Class="rounded-0"
+                                               Disabled="@(AllTransactionsFromDat is null || !AllTransactionsFromDat.Any())"
+                                               Style="height: 39px; width: 92px;"
+                                               Variant="Variant.Filled"
+                                               StartIcon="@Icons.Material.Filled.Search"
+                                               Color="Color.Dark"
+                                               OnClick="@(async () => await FindTransaction(null))">Find</MudButton>
+                                </div>
+                            </div>
+
+                            <div class="d-flex p-2 mb-1 align-items-start col-12">
+
+                                <div class="pr-2 flex-grow-1">
+                                    <MudTextField @bind-Value="CurrentTransactionInfo.CustomerNumber"
+                                                  ReadOnly="true"
+                                                  Margin="Margin.Dense"
+                                                  Label="Customer Number"
+                                                  Variant="Variant.Outlined" />
+                                </div>
+
+                                <div class="pt-1 chu-direct-icon-button">
+                                    <MudButton Class="rounded-0"
+                                               Disabled="@(string.IsNullOrEmpty(CurrentTransactionInfo.CustomerNumber))"
+                                               Style="height: 39px; width: 92px;"
+                                               Variant="Variant.Filled"
+                                               StartIcon="@Icons.Material.Filled.RemoveRedEye"
+                                               Color="Color.Dark"
+                                               OnClick="@(async () => await OpenCustomerDetailsAsync(CurrentTransactionInfo.CustomerNumber!))">View</MudButton>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </MudPaper>
+            </div>
+
+            <div class="my-4 row">
+                <div class="col-12 col-md-5 chu-read-only-table">
+                    <MudPaper Elevation="2" Square="true">
+
+                        <div class="px-3">
+                            <h5 class="pt-3">
+                                Ordered By
+                            </h5>
+                        </div>
+
+                        <div class="px-3 pt-1">
+                            <div class="d-flex mb-1" style="align-items: flex-start">
+                                <div style="width:135px">
+                                    <p class="custom-text" style="padding-top: 6px">Title</p>
+                                </div>
+
+                                <div class="w-100">
+                                    <MudTextField FullWidth="true" Margin="Margin.Dense" Class="chu-no-label-field" @bind-Value="DirectOrderedBy.Title" ReadOnly="true" Variant="Variant.Text" />
+                                </div>
+                            </div>
+
+                            <div class="d-flex mb-1" style="align-items: flex-start">
+                                <div style="width:135px">
+                                    <p class="custom-text" style="padding-top: 6px">Forename</p>
+                                </div>
+
+                                <div class="w-100">
+                                    <MudTextField FullWidth="true" Margin="Margin.Dense" Class="chu-no-label-field" @bind-Value="DirectOrderedBy.Forename" ReadOnly="true" Variant="Variant.Text" />
+                                </div>
+                            </div>
+
+                            <div class="d-flex mb-1" style="align-items: flex-start">
+                                <div style="width:135px">
+                                    <p class="custom-text" style="padding-top: 6px">Surname</p>
+                                </div>
+
+                                <div class="w-100">
+                                    <MudTextField FullWidth="true" Margin="Margin.Dense" Class="chu-no-label-field" @bind-Value="DirectOrderedBy.Surname" ReadOnly="true" Variant="Variant.Text" />
+                                </div>
+                            </div>
+
+                            <div class="d-flex mb-1" style="align-items: flex-start">
+                                <div style="width:135px">
+                                    <p class="custom-text" style="padding-top: 6px">Address</p>
+                                </div>
+
+                                <div class="w-100">
+                                    <MudTextField FullWidth="true" Margin="Margin.Dense" Class="chu-no-label-field" @bind-Value="DirectOrderedBy.Street" ReadOnly="true" Variant="Variant.Text" />
+                                    <MudTextField FullWidth="true" Margin="Margin.Dense" Class="chu-no-label-field" @bind-Value="DirectOrderedBy.AddressLine2" ReadOnly="true" Variant="Variant.Text" />
+                                    <MudTextField FullWidth="true" Margin="Margin.Dense" Class="chu-no-label-field" @bind-Value="DirectOrderedBy.Town" ReadOnly="true" Variant="Variant.Text" />
+                                    <MudTextField FullWidth="true" Margin="Margin.Dense" Class="chu-no-label-field" @bind-Value="DirectOrderedBy.County" ReadOnly="true" Variant="Variant.Text" />
+                                    <MudTextField FullWidth="true" Margin="Margin.Dense" Class="chu-no-label-field" @bind-Value="DirectOrderedBy.Country" ReadOnly="true" Variant="Variant.Text" />
+                                </div>
+                            </div>
+
+                            <div class="d-flex mb-1" style="align-items: flex-start">
+                                <div style="width:135px">
+                                    <p class="custom-text" style="padding-top: 6px">Post Code</p>
+                                </div>
+
+                                <div class="w-100">
+                                    <MudTextField FullWidth="true" Margin="Margin.Dense" Class="chu-no-label-field" @bind-Value="DirectOrderedBy.PostCode" ReadOnly="true" Variant="Variant.Text" />
+                                </div>
+                            </div>
+
+                            <div class="d-flex pb-2" style="align-items: flex-start">
+                                <div style="width:135px">
+                                    <p class="custom-text" style="padding-top: 6px">Telephone</p>
+                                </div>
+
+                                <div class="w-100">
+                                    <MudTextField FullWidth="true" Margin="Margin.Dense" Class="chu-no-label-field" @bind-Value="DirectOrderedBy.Phone" ReadOnly="true" Variant="Variant.Text" />
+                                </div>
+                            </div>
+                        </div>
+                    </MudPaper>
+                </div>
+
+                <div class="col-12 col-md-7">
+                    <MudPaper Elevation="2" Square="true">
+
+                        <div class="d-flex px-3" style="align-items: flex-start">
+                            <div class="pt-3" style="width:150px">
+                                <h5 style="white-space:nowrap !important">
+                                    Deliver To
+                                </h5>
+                            </div>
+
+                            <div class="w-100" style="padding-top:3px">
+                                <CascadingValue Name="DeliverToSelectList" Value="@DeliverToSelectList">
+                                    <CascadingValue Name="DeliverToCustom" Value="@DeliverToCustom">
+                                        <DirectDeliverToSelector OnDeliverToSelected="SetDeliverTo"></DirectDeliverToSelector>
+                                    </CascadingValue>
+                                </CascadingValue>
+                            </div>
+                        </div>
+
+                        <div class="px-3 pt-1" style="padding-top:3px">
+                            <div class="d-flex mb-1" style="align-items: flex-start">
+                                <div style="width:150px">
+                                    <p class="custom-text" style="padding-top: 6px">Title</p>
+                                </div>
+
+                                <div class="w-100 chu-deliverto-selector">
+                                    <MudSelect @bind-Value="DirectDeliverToSelectedAddress.Title"
+                                               Class="chu-no-label-field"
+                                               Variant="Variant.Outlined"
+                                               MaxHeight="250"
+                                               AnchorOrigin="Origin.BottomCenter">
+                                        <MudSelectItem Value="@("Mr")" />
+                                        <MudSelectItem Value="@("Miss")" />
+                                        <MudSelectItem Value="@("Mrs")" />
+                                        <MudSelectItem Value="@("Dr")" />
+                                        <MudSelectItem Value="@("Ms")" />
+                                        <MudSelectItem Value="@("Mr & Miss")" />
+                                        <MudSelectItem Value="@("Mr & Mrs")" />
+                                        <MudSelectItem Value="@("Dr & Mr")" />
+                                        <MudSelectItem Value="@("Dr & Mrs")" />
+                                        <MudSelectItem Class="prefer-not-to-say" Value="@("")">
+                                            <p style="font-weight: bold; margin-bottom: 0;">Prefer not to say</p>
+                                        </MudSelectItem>
+                                    </MudSelect>
+                                </div>
+                            </div>
+
+                            <div class="d-flex mb-1" style="align-items: flex-start">
+                                <div style="width:150px">
+                                    <p class="custom-text" style="padding-top: 6px">Forename</p>
+                                </div>
+
+                                <div class="w-100">
+                                    <MudTextField FullWidth="true" Margin="Margin.Dense" Class="chu-no-label-field" @bind-Value="DirectDeliverToSelectedAddress.Forename" ReadOnly="true" Variant="Variant.Text" />
+                                </div>
+                            </div>
+
+                            <div class="d-flex mb-1" style="align-items: flex-start">
+                                <div style="width:150px">
+                                    <p class="custom-text" style="padding-top: 6px">Surname</p>
+                                </div>
+
+                                <div class="w-100">
+                                    <MudTextField FullWidth="true" Margin="Margin.Dense" Class="chu-no-label-field" @bind-Value="DirectDeliverToSelectedAddress.Surname" ReadOnly="true" Variant="Variant.Text" />
+                                </div>
+                            </div>
+
+                            <div class="d-flex mb-1" style="align-items: flex-start">
+                                <div style="width:150px">
+                                    <p class="custom-text" style="padding-top: 6px">To Address</p>
+                                </div>
+
+                                <div class="w-100">
+                                    <MudTextField @ref="AddressLine1" T="string" FullWidth="true" Margin="Margin.Dense" Class="chu-no-label-field" @bind-Value="DirectDeliverToSelectedAddress.Street" Variant="Variant.Text" />
+                                    <MudTextField @ref="AddressLine2" T="string" FullWidth="true" Margin="Margin.Dense" Class="chu-no-label-field" @bind-Value="DirectDeliverToSelectedAddress.AddressLine2" Variant="Variant.Text" />
+                                    <MudTextField @ref="AddressLine3" T="string" FullWidth="true" Margin="Margin.Dense" Class="chu-no-label-field" @bind-Value="DirectDeliverToSelectedAddress.Town" Variant="Variant.Text" />
+                                    <MudTextField @ref="AddressLine4" T="string" FullWidth="true" Margin="Margin.Dense" Class="chu-no-label-field" @bind-Value="DirectDeliverToSelectedAddress.County" Variant="Variant.Text" />
+
+                                    <MudTextField @ref="AddressLine5" T="string" FullWidth="true" Margin="Margin.Dense" Class="chu-no-label-field" @bind-Value="DirectDeliverToSelectedAddress.Country" Variant="Variant.Text" />
+                                </div>
+                            </div>
+
+                            <div class="d-flex mb-1" style="align-items: flex-start">
+                                <div style="width:150px">
+                                    <p class="custom-text" style="padding-top: 6px">Post Code</p>
+                                </div>
+
+                                <div class="w-100">
+                                    <MudTextField @ref="AddressLinePostCode" T="string" FullWidth="true" Margin="Margin.Dense" Class="chu-no-label-field" @bind-Value="DirectDeliverToSelectedAddress.PostCode" Variant="Variant.Text" />
+                                </div>
+                            </div>
+
+                            <div class="d-flex pb-2" style="align-items: flex-start">
+                                <div style="width:150px">
+                                    <p class="custom-text" style="padding-top: 6px">Telephone</p>
+                                </div>
+
+                                <div class="w-100">
+                                    <MudTextField FullWidth="true" Margin="Margin.Dense" Class="chu-no-label-field" @bind-Value="DirectDeliverToSelectedAddress.Phone" Variant="Variant.Text" />
+                                </div>
+                            </div>
+                        </div>
+                    </MudPaper>
+                </div>
+            </div>
+
+            @if (CurrentTransaction is not null && CurrentTransaction.Products is not null && CurrentTransaction.Products.Any())
+            {
+                <div class="my-4">
+                    <MudTable Dense="true" Items="@CurrentTransaction.Products"
+                              RowsPerPage="25"
+                              Square="true"
+                              Bordered="true"
+                              Hover="true"
+                              ReadOnly="true"
+                              SortLabel="Sort By"
+                              Striped="true"
+                              Filter="new Func<DirectTransactionProduct ,bool>(FilterFunc)"
+                              OnRowClick="RowClickEvent"
+                              T="DirectTransactionProduct">
+                        <ToolBarContent>
+                            <MudText Typo="Typo.h6">Orders List (@CurrentTransaction.Products.Count())</MudText>
+                            <MudSpacer />
+
+                        </ToolBarContent>
+                        <ColGroup>
+                            <col style="width: 1%" />
+                            <col style="width: 1%" />
+                            <col />
+                            <col style="width: 1%" />
+                            <col />
+                            <col />
+                            <col style="width: 1%" />
+                        </ColGroup>
+                        <HeaderContent>
+                            <MudTh>&nbsp;</MudTh>
+                            <MudTh>Sku</MudTh>
+                            <MudTh>Name</MudTh>
+                            <MudTh>Barcode</MudTh>
+                            <MudTh>Price</MudTh>
+                            <MudTh>Stock</MudTh>
+                            <MudTh>&nbsp;</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            @if (!string.IsNullOrEmpty(context.ImageUrl))
+                            {
+                                <MudTd Style="padding: 1px; vertical-align: top;" DataLabel="Image">
+                                    <MudImage Width="120" Height="120" Src="@context.ImageUrl" Elevation="0" Class="rounded ma-1" onerror="this.src='images/default_stock_enquiry_blank2.png'" />
+                                </MudTd>
+                            }
+                            else
+                            {
+                                <MudTd Style="padding: 1px; vertical-align: top;" DataLabel="Image">
+                                    <MudImage Width="120" Height="120" Src="images/default_stock_enquiry_blank2.png" Elevation="0" Class="rounded ma-1" />
+                                </MudTd>
+                            }
+                            <MudTd>
+                                @(context.Sku ?? "N/A")
+                            </MudTd>
+                            <MudTd>
+                                @(context.Name ?? "N/A")
+                            </MudTd>
+                            <MudTd>
+                                @(context.Barcode ?? "N/A")
+                            </MudTd>
+                            <MudTd>
+                                @(context.Price.ToString() ?? "N/A")
+                            </MudTd>
+                            <MudTd>
+                                @(context.Stock.ToString() ?? "N/A")
+                            </MudTd>
+                            <MudTd>
+                                <div class="chu-direct-check">
+                                    <MudCheckBox Checked="context.DirectCheckBox" T="bool" Label="Direct" ValueChanged="@(x => ShowStockConfirmAsync(context, x))"></MudCheckBox>
+                                </div>
+                            </MudTd>
+                        </RowTemplate>
+                        <PagerContent>
+                            <MudTablePager />
+                        </PagerContent>
+                    </MudTable>
+                </div>
+            }
+
+            <div class="my-4">
+                @if (!CanSendDirect())
+                {
+                    <MudButton Class="rounded-0" Disabled="true" FullWidth="true"
+                               Variant="Variant.Filled" Color="Color.Info"
+                               Size="Size.Large"
+                               OnClick="UserConfirmAsync">No Products Selected</MudButton>
+                }
+                else
+                {
+                    <MudButton Class="rounded-0" Variant="Variant.Filled" FullWidth="true"
+                               Color="Color.Info" Size="Size.Large"
+                               OnClick="UserConfirmAsync">Submit Order (@(CurrentTransaction?.Products?.Count(p => p.DirectCheckBox) ?? 0))</MudButton>
+                }
+            </div>
+
+            <AuthorizeView Policy="IsSystemsUser">
+                <div class="my-4 row">
+                    <div class="col-12 col-lg-6">
+                        <MudPaper Outlined="true" Class="mb-2" Square="true">
+                            <div class="px-3 pb-1">
+                                <h5 class="pt-3">
+                                    Dat File (Admin Only)
+                                </h5>
+                            </div>
+
+                            <div class="px-3 pb-2" style="max-height: 75vh; overflow-y: auto;">
+                                @if (AdminOnlyDatFileLines.Any())
+                                {
+                                    foreach (var line in AdminOnlyDatFileLines)
+                                    {
+                                        <p class="mb-0" style="margin: 0; line-height: 1;">
+                                            @line
+                                        </p>
+                                    }
+                                }
+                                else
+                                {
+                                    <p class="mb-0" style="margin: 0; line-height: 1;">
+                                        No Dat file found for this transaction
+                                    </p>
+                                }
+                            </div>
+                        </MudPaper>
+                    </div>
+
+                    <div class="col-12 col-lg-6">
+                        <MudPaper Outlined="true" Class="mb-2" Square="true">
+                            <div class="px-3 pb-1">
+                                <h5 class="pt-3">
+                                    Aud File (Admin Only)
+                                </h5>
+                            </div>
+
+                            <div class="px-3 pb-2" style="max-height: 75vh; overflow-y: auto;">
+                                @if (AdminOnlyAudFileLines.Any())
+                                {
+                                    foreach (var line in AdminOnlyAudFileLines)
+                                    {
+                                        <p class="mb-0" style="margin: 0; line-height: 1;">
+                                            @line
+                                        </p>
+                                    }
+                                }
+                                else
+                                {
+                                    <p class="mb-0" style="margin: 0; line-height: 1;">
+                                        No Aud file found for this branch
+                                    </p>
+                                }
+                            </div>
+                        </MudPaper>
+                    </div>
+                </div>
+            </AuthorizeView>
+        }
+    </main>
+</div>
+
+@code {
+    [Inject]
+    private IJSRuntime _js { get; set; } = default!;
+
+    [Inject]
+    public IDialogService? _dialogService { get; set; }
+
+    [Inject]
+    public ISnackbar _snackbar { get; set; } = default!;
+
+    [Inject]
+    public NavigationManager _navigationManager { get; set; } = default!;
+
+    [Inject]
+    private IAzureSqlDataAccessClient _azureSqlDataAccessClient { get; set; } = default!;
+
+    [Inject]
+    private IDirectTransactionBuilderService _directTransactionBuilderService { get; set; } = default!;
+
+    [Inject]
+    private DocumentationState _documentationState { get; set; } = default!;
+
+    [Inject]
+    private UserInfoStateService UserInfoService { get; set; } = default!;
+
+    [CascadingParameter(Name = "UserIp")]
+    private string? UserIp { get; set; }
+
+    private bool IsLoading { get; set; }
+
+    private string? CurrentlySelectedStoreLabel { get; set; }
+    private string? CurrentlySelectedStoreCode { get; set; }
+    private string? CurrentlySelectedDeliverToStoreLabel { get; set; }
+
+    private List<string> AdminOnlyDatFileLines { get; set; } = new();
+    private List<string> AdminOnlyAudFileLines { get; set; } = new();
+
+    private MudTextField<string>? AddressLine1;
+    private MudTextField<string>? AddressLine2;
+    private MudTextField<string>? AddressLine3;
+    private MudTextField<string>? AddressLine4;
+    private MudTextField<string>? AddressLine5;
+    private MudTextField<string>? AddressLinePostCode;
+
+    private bool SuppressEmails { get; set; }
+    private bool Init { get; set; } = true;
+    private bool InvokePostcodeAnywhere { get; set; } = true;
+    private bool HeadOfficeHasSearched { get; set; }
+
+    private bool DisplayBranchPreviousDay { get; set; }
+    private string DisplayBranchPreviousDayLabel => DisplayBranchPreviousDay == false ? "Today" : "Yesterday";
+
+    private List<DirectTransaction> AllTransactionsFromDat { get; set; } = new();
+    private DirectTransaction? CurrentTransaction { get; set; }
+    private DirectTransactionInfo CurrentTransactionInfo { get; set; } = new();
+
+    private string FilterResultsString = "";
+    private string UserInfoPanelMessage = "";
+    private string PreviousValidTillNo = "";
+    private string UserInfoPanelBg = "user-info-panel-info";
+    private string UserInfoPanelIcon = Icons.Material.Filled.Info;
+
+    private List<DirectStoreAddressDto> DeliverToSelectList { get; set; } = new();
+    private List<DirectStoreAddressDto> DeliverToCustom { get; set; } = new();
+
+    private DirectOrderedByDto DirectOrderedBy { get; set; } = new();
+    private DirectDeliverToSelectedAddressDto DirectDeliverToSelectedAddress { get; set; } = new();
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        _documentationState.SetDocumentationUrlPlaceDirectOrders();
+
+        if (!IsLoading)
+        {
+            IsLoading = true;
+            await Task.Delay(1);
+        }
+
+        // tests
+
+        // this one has the empty B0
+        //var transactionPath2 = "C:/temp/WilTest/BdayBev.dat";
+
+        //var transactionPath = "C:/Users/wil.chu/Documents/Misc/direct_dat/Bday01.dat";
+        //var transactionPath = "C:/Users/wil.chu/Documents/Misc/direct_dat/BdayTestGood.dat";
+        //var transactionPath2 = "C:/Users/wil.chu/Documents/Misc/direct_dat/BdayBev.dat";
+
+        // LIVE
+        CurrentlySelectedStoreCode = UserInfoService.BranchCode;
+
+        var transactionPath = !string.IsNullOrEmpty(UserIp) ? await DirectTransactionStaticPathWorker.GetTransactionFilePathAsync(
+            !string.IsNullOrEmpty(UserInfoService.BranchCode) ? UserInfoService.BranchCode : "Head Office",
+            UserIp,
+            !string.IsNullOrEmpty(CurrentTransaction?.ReceiptNumber) ? int.Parse(CurrentTransaction.ReceiptNumber) : 0) : null;
+
+        try
+        {
+            await GetTransactions(transactionPath);
+
+            DeliverToSelectList = await _directTransactionBuilderService.GetDeliveryToSelectAsync(
+                CurrentTransaction,
+                DeliverToCustom,
+                UserInfoService.BranchCode,
+                _cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+
+        }
+        catch (Exception)
+        {
+
+        }
+
+        IsLoading = false;
+        await Task.Delay(1);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await _js.InvokeVoidAsync("blazorInterop.setDotNetReference", DotNetObjectReference.Create(this));
+        }
+
+        if (!IsLoading)
+        {
+            // needs to run last in OnAfterRenderAsync
+            if (InvokePostcodeAnywhere)
+            {
+                await RunDelayedInitPostcodeAnywhere();
+
+                InvokePostcodeAnywhere = false;
+
+                await Task.Delay(1);
+            }
+        }
+    }
+
+    private async Task RunDelayedInitPostcodeAnywhere()
+    {
+        await Task.Run(async () =>
+        {
+            await Task.Delay(100);
+
+            await InitPostcodeAnywhere();
+        });
+    }
+
+    private async Task UserConfirmAsync()
+    {
+        await Task.Delay(1);
+
+        if (CurrentTransaction is null || CurrentTransaction.Customer is null || CurrentTransaction.Products is null || !CurrentTransaction.Products.Any())
+        {
+            _snackbar?.Add("Order not submitted - Essential data missing from transaction", Severity.Error);
+            return;
+        }
+
+        string? userName = !string.IsNullOrEmpty(UserInfoService.BranchCode) ? UserInfoService.BranchCode : !string.IsNullOrEmpty(UserInfoService.UserName) ? UserInfoService.UserName : null;
+        if (string.IsNullOrEmpty(userName))
+        {
+            _snackbar?.Add("Order not submitted - Unable to find user", Severity.Warning);
+            return;
+        }
+
+        string xmlString = "";
+        var products = CurrentTransaction.Products.Where(p => p.DirectCheckBox).ToList();
+
+        if (!ValidateOrderSubmission(products))
+        {
+            return;
+        }
+
+        var productsToRaise = CurrentTransaction.Products.Where(p => p.DirectCheckBox).ToList();
+        var order = DirectTransactionStaticDataMapper.BuildTransactionOrderForXmlSubmit(
+            CurrentTransaction, DirectOrderedBy, DirectDeliverToSelectedAddress, productsToRaise, ConfirmDeliverToBranch(), CurrentlySelectedStoreCode, branchCode: UserInfoService.BranchCode, directNumber: CurrentTransactionInfo.DirectNumber);
+
+        xmlString = DirectTransactionStaticHelper.GenerateXmlString(order);
+
+        List<EposCustomerOrdersDto>? orderFromAzure = await PeekOrderFromAzureAsync();
+
+        await SendToAzureAsync(userName, xmlString, orderFromAzure is not null && orderFromAzure.Any(), order, orderFromAzure, productsToRaise);
+
+        await UpdateCurrentTransactionInfo();
+
+        StateHasChanged();
+    }
+
+    private async Task FindTransaction(string? receiptNumber = null)
+    {
+        if (!IsLoading)
+        {
+            IsLoading = true;
+            InvokePostcodeAnywhere = true;
+            await Task.Delay(1);
+        }
+
+        var stopwatch = Stopwatch.StartNew();
+
+        string? query = null;
+
+        if (!string.IsNullOrEmpty(receiptNumber))
+        {
+            query = receiptNumber; // coming from head office select
+        }
+        else
+        {
+            query = CurrentTransactionInfo.TillReceiptNumber; // coming from find field box
+        }
+
+        if (string.IsNullOrEmpty(query))
+        {
+            _snackbar?.Add("Please enter a transaction Id into the input field", Severity.Warning);
+            stopwatch.Stop();
+            IsLoading = false;
+            await Task.Delay(1);
+            return;
+        }
+
+        CurrentTransaction = await GetCurrentTransaction(query);
+
+        await UpdateCurrentTransactionInfo();
+
+        stopwatch.Stop();
+
+        // minimum load time of 300ms so the loading bar/animation doesn't flash by which looks buggy
+        if (stopwatch.ElapsedMilliseconds < 300)
+        {
+            await Task.Delay((int)(300 - stopwatch.ElapsedMilliseconds));
+        }
+
+        IsLoading = false;
+        await Task.Delay(1);
+    }
+
+    public async Task<bool> GetTransactions(string? path)
+    {
+        if (string.IsNullOrEmpty(path) || !await DirectTransactionStaticPathWorker.CheckFileExistsWithTimeoutAsync(path, 2000))
+        {
+            HandleNoTransactions();
+            HandleClearingTransactionDataFromUi(true);
+
+            AllTransactionsFromDat.Clear();
+
+            CurrentTransactionInfo.TillReceiptNumber = "";
+            CurrentTransaction = null;
+
+            return false;
+        }
+
+        AllTransactionsFromDat = await _directTransactionBuilderService.GetTransactionsFromDatAsync(path, _cts.Token);
+        AdminOnlyDatFileLines = await _directTransactionBuilderService.GetDatOrAudLinesOnlyAsync(path);
+
+        if (AllTransactionsFromDat.Any())
+        {
+            CurrentTransaction = await GetCurrentTransaction();
+        }
+
+        await UpdateCurrentTransactionInfo();
+        return true;
+    }
+
+    private async Task<DirectTransaction?> GetCurrentTransaction(string? query = null)
+    {
+        DirectTransaction? result = null;
+        List<DirectTransactionProduct>? productsToAssign = null;
+
+        if (!string.IsNullOrEmpty(query))
+        {
+            result = AllTransactionsFromDat.Where(t => !string.IsNullOrEmpty(t.ReceiptNumber)).FirstOrDefault(t => t.ReceiptNumber!.Equals(query));
+        }
+        else
+        {
+            result = AllTransactionsFromDat.Last();
+        }
+
+        if (result is not null)
+        {
+            productsToAssign = await _directTransactionBuilderService.HandleTransactionProductsAsync(result.Products, _cts.Token);
+            result.Products = productsToAssign;
+
+            if (result.Customer is not null)
+            {
+                DeliverToCustom = DirectTransactionStaticHelper.UpdateCustomerAddressToSelect(DeliverToCustom.FirstOrDefault(item => item.Label != "Customer Address"), result);
+            }
+        }
+
+        return result;
+    }
+
+    //private void GetUserInfo()
+    //{
+    //    if (!string.IsNullOrEmpty(UserInfo))
+    //    {
+    //        if (UserInfo.Contains("epos") || UserInfo.Contains("branch"))
+    //        {
+    //            BranchCode = UserInfo.Substring(UserInfo.Length - 3);
+    //            BranchName = StoreIpHelper.LabelFromIp(BranchCode, true);
+    //            IsBranch = true;
+    //        }
+    //        else
+    //        {
+    //            UserName = UserInfo.Split('\\')[1] + "";
+    //            IsBranch = false;
+    //        }
+    //    }
+
+    //    //test - pretend to be covent garden
+    //    //BranchCode = "103";
+    //    //BranchName = "Covent Garden";
+    //    //UserIp = "192.168.103.10";
+    //    //IsBranch = true;
+    //}
+
+    private async Task<List<EposCustomerOrdersDto>?> PeekOrderFromAzureAsync()
+    {
+        List<EposCustomerOrdersDto>? result = null;
+
+        if (!string.IsNullOrEmpty(CurrentTransactionInfo.DirectNumber))
+        {
+            result = await _azureSqlDataAccessClient.SelectEposCustomerOrdersAsync(_cts.Token, id: int.Parse(CurrentTransactionInfo.DirectNumber));
+        }
+
+        return result;
+    }
+
+    private bool CanSendDirect() => (CurrentTransaction?.Products?.Any(p => p.DirectCheckBox) ?? false);
+    private async Task RefreshUi() => await Task.Delay(1);
+
+    private void LaunchCustomerOrders()
+    {
+        string? url = null;
+
+        if (!string.IsNullOrEmpty(UserInfoService.BranchName) && !string.IsNullOrEmpty(UserInfoService.BranchCode))
+        {
+            url = $"Direct/Orders?BranchName={UserInfoService.BranchName}&BranchCode={UserInfoService.BranchCode}";
+        }
+        else if (!string.IsNullOrEmpty(UserInfoService.UserName))
+        {
+            url = $"Direct/Orders?HOUser={UserInfoService.UserName}";
+        }
+
+        if (!string.IsNullOrEmpty(url))
+        {
+            _navigationManager.NavigateTo(url);
+        }
+        else
+        {
+            _snackbar?.Add("Could not retrieve user info - Please try again later", Severity.Error);
+        }
+    }
+
+    private void LaunchCustomerOrdersHistorical()
+    {
+        string? url = "Direct/Historical";
+
+        if (!string.IsNullOrEmpty(url))
+        {
+            _navigationManager.NavigateTo(url);
+        }
+        else
+        {
+            _snackbar?.Add("Could not retrieve user info - Please try again later", Severity.Error);
+        }
+    }
+
+    #region Transaction Result Handlers and Validation
+
+    private bool ConfirmDeliverToBranch()
+    {
+        if (string.IsNullOrEmpty(CurrentlySelectedDeliverToStoreLabel))
+        {
+            return false;
+        }
+
+        bool matchingTowns = false;
+        bool matchingPostcode = false;
+        bool matchingAddressOne = false;
+
+        string? selectedBranchPostCode = DeliverToSelectList
+                    .Where(branch => !string.IsNullOrEmpty(branch.Label))
+                    .FirstOrDefault(branch => branch.Label!.Contains(CurrentlySelectedDeliverToStoreLabel))?.Address.Zip;
+
+        string? selectedBranchAddressOne = DeliverToSelectList
+                .Where(branch => !string.IsNullOrEmpty(branch.Label))
+                .FirstOrDefault(branch => branch.Label!.Contains(CurrentlySelectedDeliverToStoreLabel))?.Address.Address1;
+
+        if (!string.IsNullOrEmpty(DirectDeliverToSelectedAddress.Town) && DirectDeliverToSelectedAddress.Town.Contains(CurrentlySelectedDeliverToStoreLabel))
+        {
+            matchingTowns = true;
+        }
+
+        if (!string.IsNullOrEmpty(DirectDeliverToSelectedAddress.PostCode) &&
+        !string.IsNullOrEmpty(selectedBranchPostCode) &&
+        DirectDeliverToSelectedAddress.PostCode.Contains(selectedBranchPostCode))
+        {
+            matchingPostcode = true;
+        }
+
+        if (!string.IsNullOrEmpty(DirectDeliverToSelectedAddress.Street) &&
+        !string.IsNullOrEmpty(selectedBranchAddressOne) &&
+        DirectDeliverToSelectedAddress.Street.Contains(selectedBranchAddressOne))
+        {
+            matchingAddressOne = true;
+        }
+
+        return matchingTowns && matchingPostcode && matchingAddressOne;
+    }
+
+
+    private async Task UpdateCurrentTransactionInfo()
+    {
+        if (CurrentTransaction is not null)
+        {
+            DirectTransactionStaticDataMapper.MapEssentialCurrentTransactionInfo(
+                CurrentTransaction,
+                CurrentTransactionInfo,
+                UserInfoService.BranchCode);
+        }
+
+        if (CurrentTransaction is not null && CurrentTransaction.Customer is not null)
+        {
+            await HandleValidTransactionAsync();
+        }
+        else
+        {
+            if (AllTransactionsFromDat is null || !AllTransactionsFromDat.Any())
+            {
+                HandleNoTransactions();
+            }
+            else if (CurrentTransaction is not null && CurrentTransaction.Customer is null)
+            {
+                HandleTransactionWithNoCustomerData();
+            }
+            else if (CurrentTransaction is not null && CurrentTransaction.Products is null) //empty product list ok - null is not
+            {
+                HandleFailedToFetchProducts();
+            }
+            else
+            {
+                HandleNoTransactionFound();
+                HandleClearingTransactionDataFromUi(true);
+            }
+
+            HandleClearingTransactionDataFromUi();
+        }
+
+        if (Init) Init = false;
+        StateHasChanged();
+    }
+
+    private void HandleNoTransactions()
+    {
+        if (string.IsNullOrEmpty(UserInfoService.BranchCode) && HeadOfficeHasSearched)
+        {
+            UserInfoPanelBg = "user-info-panel-info";
+
+            UserInfoPanelMessage = "There are no transactions yet for selected branch";
+
+            AdminOnlyDatFileLines.Clear();
+            AdminOnlyAudFileLines.Clear();
+
+            //UserInfoPanelMessage = !string.IsNullOrEmpty(HeadOfficeSelectedBranch) ?
+            //    $"There are no transactions yet for {HeadOfficeSelectedBranch}" : "There are no transactions yet for selected branch";
+        }
+        else if (string.IsNullOrEmpty(UserInfoService.BranchCode) && Init)
+        {
+            UserInfoPanelBg = "user-info-panel-info";
+            UserInfoPanelMessage = $"As Head Office, please select the branch transactions from the drop down above";
+        }
+        else
+        {
+            UserInfoPanelBg = "user-info-panel-warning";
+            UserInfoPanelMessage = $"No transactions found. Please try again";
+        }
+
+        if (!string.IsNullOrEmpty(PreviousValidTillNo))
+        {
+            UserInfoPanelMessage += $". Previously valid number: {PreviousValidTillNo}";
+        }
+    }
+
+    private void HandleTransactionWithNoCustomerData()
+    {
+        UserInfoPanelBg = "user-info-panel-warning";
+        UserInfoPanelMessage = $"Transaction {CurrentTransactionInfo.TillReceiptNumber} is missing customer data";
+
+        if (!string.IsNullOrEmpty(PreviousValidTillNo))
+        {
+            UserInfoPanelMessage += $". Previously valid number: {PreviousValidTillNo}";
+        }
+    }
+
+    private void HandleFailedToFetchProducts()
+    {
+        UserInfoPanelBg = "user-info-panel-error";
+        UserInfoPanelMessage = $"Transaction {CurrentTransactionInfo.TillReceiptNumber} failed to fetch product data";
+
+        if (!string.IsNullOrEmpty(PreviousValidTillNo))
+        {
+            UserInfoPanelMessage += $". Previously valid number: {PreviousValidTillNo}";
+        }
+    }
+
+    private void HandleNoTransactionFound()
+    {
+        UserInfoPanelBg = "user-info-panel-error";
+        UserInfoPanelMessage = $"No transaction with Receipt Number of {CurrentTransactionInfo.TillReceiptNumber}.";
+
+        if (!string.IsNullOrEmpty(PreviousValidTillNo))
+        {
+            UserInfoPanelMessage += $" Previously valid number: {PreviousValidTillNo}";
+        }
+    }
+
+    private void HandleClearingTransactionDataFromUi(bool clearInfo = false)
+    {
+        DirectTransactionStaticDataMapper.ClearCurrentTransactionInfo(
+                CurrentTransactionInfo,
+                DirectDeliverToSelectedAddress,
+                DirectOrderedBy,
+                clearInfo);
+    }
+
+    private async Task HandleValidTransactionAsync()
+    {
+        if (!ValidateCustomerInfo(CurrentTransaction!.Customer!))
+        {
+            UserInfoPanelBg = "user-info-panel-warning";
+            UserInfoPanelMessage = $"Essential customer data is missing for Transaction {CurrentTransactionInfo.TillReceiptNumber}";
+            HandleClearingTransactionDataFromUi();
+            return;
+        }
+
+        DirectTransactionStaticDataMapper.MapCurrentTransactionInfo(
+                CurrentTransaction,
+                CurrentTransactionInfo,
+                DirectDeliverToSelectedAddress,
+                DirectOrderedBy,
+                UserInfoService.BranchCode);
+
+        var directDataByReceiptNumber = await _azureSqlDataAccessClient.SelectEposCustomerOrdersAsync(_cts.Token, receiptNumber: CurrentTransaction.ReceiptNumber);
+        if (directDataByReceiptNumber is not null && directDataByReceiptNumber.Any())
+        {
+            CurrentTransactionInfo.DirectNumber = directDataByReceiptNumber.First().Id.ToString();
+        }
+        else
+        {
+            CurrentTransactionInfo.DirectNumber = null;
+        }
+
+        UserInfoPanelBg = "user-info-panel-info";
+
+        if (!string.IsNullOrEmpty(CurrentTransactionInfo.TillReceiptNumber))
+        {
+            var atLeastOneProduct = CurrentTransaction is null ? false : CurrentTransaction.Products is null ? false : CurrentTransaction.Products.Any();
+
+            if (string.IsNullOrEmpty(CurrentTransactionInfo.DirectNumber))
+            {
+                if (Init)
+                {
+                    UserInfoPanelBg = "user-info-panel-info";
+                    UserInfoPanelMessage = $"Most Recent Transaction: {CurrentTransactionInfo.TillReceiptNumber}";
+                }
+                else
+                {
+                    UserInfoPanelBg = "user-info-panel-info";
+                    UserInfoPanelMessage = $"Transaction found: {CurrentTransactionInfo.TillReceiptNumber}";
+                }
+            }
+            else
+            {
+                UserInfoPanelBg = "user-info-panel-warning";
+                UserInfoPanelMessage = $"An order has already been raised for this transaction: {CurrentTransactionInfo.TillReceiptNumber}";
+            }
+
+            if (!atLeastOneProduct)
+            {
+                UserInfoPanelBg = "user-info-panel-warning";
+
+                UserInfoPanelMessage += ", but has no associated products.";
+            }
+        }
+        else
+        {
+            UserInfoPanelMessage = "Transaction is missing Till Receipt Number!";
+        }
+
+        if (!string.IsNullOrEmpty(CurrentTransaction?.ReceiptNumber))
+        {
+            PreviousValidTillNo = CurrentTransaction.ReceiptNumber;
+        }
+    }
+
+    private bool ValidateOrderSubmission(List<DirectTransactionProduct> products)
+    {
+        foreach (var product in products)
+        {
+            if (string.IsNullOrEmpty(product.Sku))
+            {
+                _snackbar?.Add("Order not submitted - Missing product sku", Severity.Error);
+                return false;
+            }
+            else if (product.Price is null)
+            {
+                _snackbar?.Add($"Order not submitted - Product with Sku [{product.Sku}] missing product price", Severity.Error);
+                return false;
+            }
+        }
+
+        if (string.IsNullOrEmpty(CurrentTransaction?.ReceiptNumber))
+        {
+            _snackbar?.Add("Order not submitted - Missing receipt number", Severity.Error);
+            return false;
+        }
+        else if (string.IsNullOrEmpty(DirectDeliverToSelectedAddress.PostCode))
+        {
+            _snackbar?.Add("Order not submitted - Missing delivery post code", Severity.Error);
+            return false;
+        }
+        else if (!string.IsNullOrEmpty(DirectDeliverToSelectedAddress.PostCode))
+        {
+            if (!DirectTransactionStaticHelper.IsValidUKPostcode(DirectDeliverToSelectedAddress.PostCode))
+            {
+                _snackbar?.Add("Order not submitted - Post code not valid", Severity.Error);
+                return false;
+            }
+        }
+        else if (string.IsNullOrEmpty(DirectDeliverToSelectedAddress.Forename))
+        {
+            _snackbar?.Add("Order not submitted - Missing 'deliver to' customer forename", Severity.Error);
+            return false;
+        }
+        else if (string.IsNullOrEmpty(DirectDeliverToSelectedAddress.Surname))
+        {
+            _snackbar?.Add("Order not submitted - Missing 'deliver to' customer surname", Severity.Error);
+            return false;
+        }
+        else if (string.IsNullOrEmpty(DirectDeliverToSelectedAddress.Street))
+        {
+            _snackbar?.Add("Order not submitted - Missing 'deliver to' address line 1", Severity.Error);
+            return false;
+        }
+
+        return true;
+    }
+
+    private bool ValidateCustomerInfo(DirectTransactionCustomer customer)
+    {
+        if (string.IsNullOrEmpty(customer.Forename) ||
+        string.IsNullOrEmpty(customer.Surname) ||
+        string.IsNullOrEmpty(customer.Street) ||
+        string.IsNullOrEmpty(customer.PostCode))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    #endregion
+
+    #region Dialogs
+
+    private async Task SendToAzureAsync(
+        string userName,
+        string xmlString,
+        bool orderExistsInTable,
+        DirectTransactionOrder order,
+        List<EposCustomerOrdersDto>? orderFromAzure,
+        List<DirectTransactionProduct> productsToRaise)
+    {
+        var modalParams = new DialogParameters();
+        modalParams.Add("XmlString", xmlString);
+        modalParams.Add("DirectNumber", CurrentTransactionInfo.DirectNumber);
+        modalParams.Add("OrderHasBeenProcessed", orderExistsInTable ? orderFromAzure!.First().Processed : false);
+        modalParams.Add("CurrentOrder", order);
+        modalParams.Add("Products", productsToRaise);
+
+        var modalOptions = new DialogOptions()
+            {
+                MaxWidth = MaxWidth.False,
+                BackgroundClass = "chu-blurry-background-dialog"
+            };
+
+        var dialog = await _dialogService!.ShowAsync<RaiseCustomerOrderDialog>("Order Summary", modalParams, modalOptions);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            if (!IsLoading)
+            {
+                IsLoading = true;
+                await Task.Delay(1);
+            }
+
+            var freshData = await PeekOrderFromAzureAsync();
+
+            if (!string.IsNullOrEmpty(CurrentTransactionInfo.DirectNumber) && (freshData is null || !freshData.Any()))
+            {
+                CurrentTransactionInfo.DirectNumber = null;
+                IsLoading = false;
+                StateHasChanged();
+                await Task.Delay(1);
+
+                _snackbar?.Add("Order not submitted. Information has changed - Please try again", Severity.Warning);
+
+                return;
+            }
+
+            if (CurrentTransaction is null || CurrentTransaction.Products is null) // should never happen
+            {
+                IsLoading = false;
+                StateHasChanged();
+                await Task.Delay(1);
+
+                _snackbar?.Add("Order not submitted. Something went wrong!", Severity.Error);
+
+                return;
+            }
+
+            string? productSnapshotJson = DirectTransactionStaticHelper.GenerateProductSnapshotAsJsonString(CurrentTransaction.Products);
+
+            int possibleId;
+
+            var upsertResponse = await _azureSqlDataAccessClient.UpsertEposCustomerOrdersAsync(
+                userName,
+                _cts.Token,
+                id: int.TryParse(CurrentTransactionInfo.DirectNumber, out possibleId) ? possibleId : null,
+                receiptNumber: CurrentTransaction.ReceiptNumber,
+                customerNumber: CurrentTransactionInfo.CustomerNumber,
+                customerName: $"{DirectOrderedBy.Title} {DirectOrderedBy.Surname}",
+                customerOrder: xmlString,
+                productSnapshot: productSnapshotJson);
+
+            if (upsertResponse is not null)
+            {
+                _snackbar?.Add($"Order submitted with Direct Number: {upsertResponse.Id}", Severity.Success);
+                CurrentTransactionInfo.DirectNumber = upsertResponse.Id.ToString();
+
+                if (!orderExistsInTable) // we need to upsert with new xml that includes the Direct Number
+                {
+                    order = DirectTransactionStaticDataMapper.BuildTransactionOrderForXmlSubmit(
+                        CurrentTransaction, DirectOrderedBy, DirectDeliverToSelectedAddress, productsToRaise, ConfirmDeliverToBranch(), CurrentlySelectedStoreCode, branchCode: UserInfoService.BranchCode, directNumber: CurrentTransactionInfo.DirectNumber);
+
+                    xmlString = DirectTransactionStaticHelper.GenerateXmlString(order);
+
+                    _ = await _azureSqlDataAccessClient.UpsertEposCustomerOrdersAsync(userName, _cts.Token, id: upsertResponse.Id, customerOrder: xmlString);
+                }
+
+                // reset checked products
+                foreach (var prod in CurrentTransaction!.Products!)
+                {
+                    prod.DirectCheckBox = false;
+                }
+            }
+            else
+            {
+                _snackbar?.Add("Order not submitted - Something went wrong", Severity.Error);
+                Log.Error($"New Direct error. {nameof(SendToAzureAsync)} bad upsert response");
+            }
+
+            IsLoading = false;
+            StateHasChanged();
+            await Task.Delay(1);
+        }
+    }
+
+    private async Task OpenCustomerDetailsAsync(string customerNumber)
+    {
+        var modalParams = new DialogParameters();
+        modalParams.Add("CustomerRef", customerNumber);
+
+        var modalOptions = new DialogOptions()
+            {
+                MaxWidth = MaxWidth.False,
+                BackgroundClass = "chu-blurry-background-dialog"
+            };
+
+        await _dialogService!.ShowAsync<CustomerDetailsDialog>("Customer Details", modalParams, modalOptions);
+    }
+
+    private async Task ShowStockConfirmAsync(DirectTransactionProduct product, bool isChecked)
+    {
+        if (!product.DirectCheckBox && product.Stock == 0)
+        {
+            var dialog = await _dialogService!.ShowAsync<RaiseProductNoStockConfirmDialog>("Product out of stock");
+            var result = await dialog.Result;
+
+            if (!result.Canceled)
+            {
+                product.DirectCheckBox = !product.DirectCheckBox;
+            }
+        }
+        else
+        {
+            product.DirectCheckBox = !product.DirectCheckBox;
+        }
+    }
+
+    #endregion
+
+    #region Callbacks
+
+    private void SetDeliverTo(DirectStoreAddressDto? directStoreAddress)
+    {
+        DirectTransactionStaticDataMapper.UpdateDirectDeliverToSelectedAddress(DirectDeliverToSelectedAddress, directStoreAddress);
+
+        if (directStoreAddress is null)
+        {
+            try
+            {
+                AddressLine1?.Clear();
+                AddressLine2?.Clear();
+                AddressLine3?.Clear();
+                AddressLine4?.Clear();
+                AddressLine5?.Clear();
+                AddressLinePostCode?.Clear();
+            }
+            catch (Exception)
+            {
+                // do nothing
+            }
+        }
+        else
+        {
+            CurrentlySelectedDeliverToStoreLabel = directStoreAddress.Label;
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task OnTransactionsListSelectedSetNewTransactionsListAsync(string storeLabel)
+    {
+        Init = false;
+        HeadOfficeHasSearched = true;
+        InvokePostcodeAnywhere = true;
+
+        CurrentlySelectedStoreLabel = storeLabel;
+        CurrentlySelectedStoreCode = StoreIpHelper.BranchNameFromCode(storeLabel);
+
+        if (!IsLoading)
+        {
+            IsLoading = true;
+            await Task.Delay(1);
+        }
+        var stopwatch = Stopwatch.StartNew();
+        PreviousValidTillNo = "";
+        CurrentTransaction = null;
+        DisplayBranchPreviousDay = false;
+        Init = true;
+
+        var isSuccessful = await GetTransactions(await DirectTransactionStaticPathWorker.GetPathFromBranch(storeLabel));
+
+        if (!string.IsNullOrEmpty(CurrentlySelectedStoreCode))
+        {
+            AdminOnlyAudFileLines = await _directTransactionBuilderService.GetDatOrAudLinesOnlyAsync(DirectTransactionStaticPathWorker.GetAudFilePath(CurrentlySelectedStoreCode));
+        }
+
+        stopwatch.Stop();
+
+        if (stopwatch.ElapsedMilliseconds < 300)
+        {
+            await Task.Delay((int)(300 - stopwatch.ElapsedMilliseconds));
+        }
+
+        IsLoading = false;
+        StateHasChanged(); //rm?
+        await Task.Delay(1);
+    }
+
+    #endregion
+
+    #region BranchToggle
+
+    private bool EnableBranchPreviousDaySwitch => HeadOfficeHasSearched && !IsLoading;
+    private async Task TogglePreviousBranchDayTransaction(bool isChecked)
+    {
+        DisplayBranchPreviousDay = isChecked;
+        InvokePostcodeAnywhere = true;
+
+        if (!string.IsNullOrEmpty(CurrentlySelectedStoreLabel))
+        {
+            await TogglePreviousBranchDayTransaction(CurrentlySelectedStoreLabel, isChecked);
+        }
+        else
+        {
+            _snackbar?.Add("Error - let Wil know: CurrentlySelectedStore label is null - should never happen", Severity.Error);
+        }
+    }
+
+    private async Task TogglePreviousBranchDayTransaction(string storeLabel, bool showPreviousDay)
+    {
+        if (!IsLoading)
+        {
+            IsLoading = true;
+            await Task.Delay(1);
+        }
+        var stopwatch = Stopwatch.StartNew();
+
+        var isSuccessful = false; // not used here yet
+
+        var storecode = StoreIpHelper.BranchNameFromCode(storeLabel);
+
+        if (!string.IsNullOrEmpty(storecode))
+        {
+            if (showPreviousDay)
+            {
+                isSuccessful = await GetTransactions(DirectTransactionStaticPathWorker.GetBranchPreviousDayPath(storecode));
+            }
+            else
+            {
+                isSuccessful = await GetTransactions(await DirectTransactionStaticPathWorker.GetPathFromBranch(storeLabel));
+            }
+        }
+
+        stopwatch.Stop();
+
+        if (stopwatch.ElapsedMilliseconds < 300)
+        {
+            await Task.Delay((int)(300 - stopwatch.ElapsedMilliseconds));
+        }
+
+        IsLoading = false;
+        StateHasChanged(); //rm?
+        await Task.Delay(1);
+    }
+
+    #endregion
+
+    #region RowClickEvents
+
+    private async Task RowClickEvent(TableRowClickEventArgs<DirectTransactionProduct> tableRowClickEventArgs)
+    {
+        await ShowStockConfirmAsync(tableRowClickEventArgs.Item, !tableRowClickEventArgs.Item.DirectCheckBox);
+    }
+
+    private bool FilterFunc(DirectTransactionProduct element) => FilterFuncSearch(element, FilterResultsString);
+
+    private bool FilterFuncSearch(DirectTransactionProduct element, string filterResults)
+    {
+        bool returnProduct = false;
+
+        if (string.IsNullOrEmpty(filterResults))
+        {
+            returnProduct = true;
+        }
+        else if (element.Price is not null && element.Price!.ToString()!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.Barcode is not null && element.Barcode!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.Sku is not null && element.Sku!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+
+        return returnProduct;
+    }
+
+    #endregion
+
+    #region JS invoke methods
+
+    private async Task InitPostcodeAnywhere()
+    {
+        await _js.InvokeVoidAsync("initPostcodeAnywhere",
+                AddressLine1?.InputReference?.ElementReference,
+                AddressLine2?.InputReference?.ElementReference,
+                AddressLine3?.InputReference?.ElementReference,
+                AddressLine4?.InputReference?.ElementReference,
+                AddressLine5?.InputReference?.ElementReference,
+                AddressLinePostCode?.InputReference?.ElementReference);
+    }
+
+    [JSInvokable("UpdateDirectDeliverToSelectedAddress")]
+    public async Task UpdateDirectDeliverToSelectedAddress(string line1, string line2, string line3, string line4, string line5, string postcode)
+    {
+        DirectDeliverToSelectedAddress.Street = line1;
+        DirectDeliverToSelectedAddress.AddressLine2 = line2;
+        DirectDeliverToSelectedAddress.Town = line3;
+        DirectDeliverToSelectedAddress.County = line4;
+        DirectDeliverToSelectedAddress.Country = line5;
+        DirectDeliverToSelectedAddress.PostCode = postcode;
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    #endregion
+
+}

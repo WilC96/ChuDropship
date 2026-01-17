@@ -1,0 +1,30 @@
+<MudDialog 
+    Class="@(IsWarningDialog ? "border-4 border-solid mud-border-error" : "")" 
+    ClassContent="@(IsWarningDialog ? "border-y-4 rounded-0 border-solid mud-border-error" : "")">
+    <DialogContent>
+        @((MarkupString)ContentText)
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">@CancelButtonText</MudButton>
+        <MudButton Color="Color.Primary" OnClick="Submit">@ConfirmButtonText</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public string ContentText { get; set; } = default!;
+
+    [Parameter]
+    public String ConfirmButtonText { get; set; } = "Ok";
+
+    [Parameter]
+    public String CancelButtonText { get; set; } = "Cancel";
+
+    [Parameter]
+    public bool IsWarningDialog { get; set; } = false;
+
+    void Submit() => MudDialog.Close(DialogResult.Ok(true));
+    void Cancel() => MudDialog.Cancel();
+}

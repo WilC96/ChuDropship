@@ -1,0 +1,176 @@
+@page "/"
+@using System.Text.Json;
+@using System.Security.Claims
+@using global::Shared.Model.DTOs.StockEnquiry;
+@using global::Shared.Model.SSMS.Notifications;
+@using global::Shared.StateContainers.Documentation;
+@using global::Shared.StateContainers.UserInfo
+
+@inject IJSRuntime JS;
+
+<div id="particles-js" class="background-pattern">
+</div>
+
+<div class="d-flex justify-content-center align-items-center" style="min-height: 250px; height: 250px;">
+    <div style="flex: 1 1 0%; pointer-events: none; z-index: 0">
+        <div class="container">
+            <div class="row">
+                <div class="col-12 offset-sm-2 offset-md-2 offset-lg-3 offset-xl-3 col-sm-10 col-md-8 col-lg-6 col-xl-6">
+                    <div class="display-2 pb-2" style="font-family: 'Montserrat', sans-serif; font-size: max(4vw, 28px); color: black; font-weight: 800; line-height: 1; white-space: nowrap;">
+                        Chu
+                        <br />
+                        Retail Portal
+                    </div>
+                    <div style="position: relative; z-index: 2 !important; pointer-events: all; padding-left: 2px;">
+                        <EditForm Model="@StockQuerySearchModelLoose" OnSubmit="SearchStockWithModelLoose">
+                            <div style="display: flex; justify-content: flex-start;">
+                                <div style="width: 100%; max-width: 504px;">
+                                    <MudTextField @bind-Value="StockQuerySearchModelLoose.StockSearchQuery"
+                                                  For="@(() => StockQuerySearchModelLoose.StockSearchQuery)"
+                                                  Class="home-page-stock-search"
+                                                  MaxLength="30"
+                                                  Label="Search Stock"
+                                                  Variant="Variant.Outlined"
+                                                  Adornment="Adornment.End"
+                                                  AdornmentIcon="@Icons.Material.Filled.Search" Style="background-color: white;" />
+                                </div>
+                                <div style="margin-left: 20px; align-self: center; height: 54px; padding-top: 4px">
+                                    <div style="height: 100%;">
+                                        <MudButton Class="rounded-0" Size="Size.Large" ButtonType="ButtonType.Submit" Variant="Variant.Outlined" Color="Color.Dark" Style="height: 100%; backdrop-filter: blur(8px);">Search</MudButton>
+                                    </div>
+                                </div>
+                            </div>
+                        </EditForm>
+                    </div>
+                    <div style="height: 45px;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div style="max-width: 1650px; margin: 0 auto">
+    <div class="row justify-content-end">
+        <div class="col-auto pb-3">
+            @if (NotificationsPanelRef is not null && ShowRefreshButton)
+            {
+                <MudButton Class="refresh-button rounded-0 pb-1"
+                           OnClick="NotificationsPanelRef.RefreshBranchNotifications"
+                           Variant="Variant.Text"
+                           StartIcon="@Icons.Material.Filled.Refresh"
+                           Color="Color.Dark">Refresh Notifications</MudButton>
+            }
+        </div>
+    </div>
+</div>
+
+<div style="max-width: 1650px; margin: 0 auto">
+    @if (!string.IsNullOrEmpty(BranchCode))
+    {
+        <CascadingValue Value="BranchCode">
+            <CascadingValue Value="UserInfoService.IsBranch">
+                <NotificationsPanel @ref="NotificationsPanelRef" OnNotificationsLoading="RefreshEnabler" />
+            </CascadingValue>
+        </CascadingValue>
+    }
+</div>
+
+@code {
+    [CascadingParameter(Name = "DeliveriesToConfirm")]
+    private int DeliveriesToConfirm { get; set; }
+
+    [CascadingParameter(Name = "UserIp")]
+    private string? UserIp { get; set; }
+
+    [Inject]
+    private NavigationManager _navigationManager { get; set; } = default!;
+
+    [Inject]
+    private DocumentationState _documentationState { get; set; } = default!;
+
+    [Inject]
+    private UserInfoStateService UserInfoService { get; set; } = default!;
+
+    private NotificationsPanel? NotificationsPanelRef;
+
+    private bool ShowRefreshButton { get; set; } = false;
+
+    private StockSearchModelLooseDto StockQuerySearchModelLoose = new();
+
+    private string? BranchCode { get; set; }
+
+    protected override Task OnInitializedAsync()
+    {
+        _documentationState.SetDocumentationUrlLandingPage();
+
+        return base.OnInitializedAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("particles.initialize");
+            }
+            catch (TaskCanceledException tce)
+            {
+                Log.Warning($"Index failed to load particles (TaskCanceledException): {tce.Message}");
+            }
+            catch (Exception ex)
+            {
+                Log.Warning($"Index failed to load particles: {ex}");
+            }
+
+            // Get user info
+            if (string.IsNullOrEmpty(UserInfoService.UserInfo))
+            {
+                await UserInfoService.SetUserInfo("index");
+            }
+
+            // notifications needs its own impl for branch code between 0 - 17
+
+            if (!string.IsNullOrEmpty(UserIp))
+            {
+                string[] parts = UserIp.Split('.'); // live
+
+                //string[] parts = "192.168.163.87".Split('.'); // testing
+
+                if (parts.Length >= 3)
+                {
+                    BranchCode = parts[2];
+
+                    // if (!string.IsNullOrEmpty(BranchCode) && int.TryParse(BranchCode, out int branchCodeInt))
+                    // {
+                    //     if (branchCodeInt >= 1 && branchCodeInt <= 17)
+                    //     {
+                    //         IsBranch = false;
+                    //     }
+                    //     else
+                    //     {
+                    //         IsBranch = true;
+                    //     }
+                    // }
+                }
+            }            
+
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void RefreshEnabler(bool isLoading)
+    {
+        ShowRefreshButton = !isLoading;
+        StateHasChanged();
+    }
+
+    private void SearchStockWithModelLoose()
+    {
+        string modelJson = JsonSerializer.Serialize(StockQuerySearchModelLoose);
+
+        string encodedModelJson = Uri.EscapeDataString(modelJson);
+        string url = $"./Stock-enquiry/Home?model={encodedModelJson}";
+        _navigationManager.NavigateTo(url);
+    }
+}

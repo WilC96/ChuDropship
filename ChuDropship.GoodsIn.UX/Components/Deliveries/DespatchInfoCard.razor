@@ -1,0 +1,60 @@
+<MudPaper Style="border-top: 2px solid rgb(26, 25, 21) !important; padding-bottom: 8px; height: 100%;" Outlined="true" Square="true">
+    <div class="py-2 px-4">
+        <h5>
+            Delivery Information
+        </h5>
+    </div>
+    <div class="d-flex flex-row px-4">
+
+        <div class="col-auto flex-column">
+            <MudText Typo="Typo.body2" Style="white-space:nowrap; font-weight: bold;">
+                Despatch reference
+            </MudText>
+            <MudText Typo="Typo.body2" Style="white-space:nowrap; font-weight: bold;">
+                Branch
+            </MudText>
+            <MudText Typo="Typo.body2" Style="white-space:nowrap; font-weight: bold;">
+                Despatch date
+            </MudText>
+            <MudText Typo="Typo.body2" Style="white-space:nowrap; font-weight: bold;">
+                From
+            </MudText>
+        </div>
+
+        <div class="col-1">
+        </div>
+
+        <div class="col-auto flex-column">
+            <MudText Typo="Typo.body2" Style="white-space:nowrap;">
+                @DespatchDetails.Despatch?.DespatchRef
+            </MudText>
+            <MudText Typo="Typo.body2" Style="white-space:nowrap;">
+                @($"{DespatchDetails.Despatch?.Branch} ({DespatchDetails.Despatch?.Site})")
+            </MudText>
+            <MudText Typo="Typo.body2" Style="white-space:nowrap;">
+                @DespatchDetails.Despatch?.TranDateTime?.Date.ToString("d")
+            </MudText>
+            <MudText Typo="Typo.body2" Style="white-space:nowrap;">
+                @DespatchDetails.Despatch?.GetStoreNameFromPickNumberOrDefault()
+            </MudText>
+        </div>
+    </div>
+
+    @if (DespatchDetails.IsReadOnly)
+    {
+        <div class="px-4 d-flex flex-column">
+            <MudText Typo="Typo.body2" Style="white-space:nowrap; font-weight: bold;">
+                Confirmation
+            </MudText>
+
+            <MudText Typo="Typo.body2">
+                @DespatchDetails.ConfirmationStatement
+            </MudText>
+        </div>
+    }
+</MudPaper>
+
+@code {
+    [CascadingParameter]
+    public DespatchDetails DespatchDetails { get; set; } = default!;
+}

@@ -1,0 +1,49 @@
+﻿.chu-blurry-background-dialog {
+    backdrop-filter: blur(8px);
+}
+
+.mud-grid-spacing-xs-3 > .mud-grid-item {
+    padding: 2px;
+}
+
+.mud-paper-square {
+    border-top: 2px solid rgb(26, 25, 21) !important;
+}
+
+#mud-table-toolbar-headers {
+    overflow: hidden;
+    text-overflow: ellipsis !important;
+    white-space: nowrap;
+    padding-right: 0;
+}
+
+.mud-icon-button {
+    padding: 4px;
+}
+
+/*this is important*/
+.mud-dialog .mud-dialog-title {
+    padding-right: 24px;
+    padding-left: 24px;
+    padding-top: 8px;
+    padding-bottom: 2px;
+}
+
+#mud-table-toolbar-headers {
+    overflow: hidden;
+    text-overflow: ellipsis !important;
+    white-space: nowrap;
+    padding-right: 0;
+}
+
+.mud-dialog .mud-dialog-title {
+    padding-right: 24px;
+    padding-left: 24px;
+    padding-top: 8px;
+    padding-bottom: 2px;
+}
+
+.mud-button-group-root.mud-button-group-text-size-large .mud-button-root {
+    padding-top: 4px;
+    padding-bottom: 4px;
+}

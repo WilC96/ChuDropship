@@ -1,0 +1,65 @@
+@using Microsoft.Identity.Client
+
+<MudDialog Class="border-4 border-solid mud-border-error"
+           ClassContent="border-y-4 rounded-0 border-solid mud-border-error">
+    <DialogContent>
+        <MudText Align="Align.Center" Class="mb-1">Are you sure you want to report this delivery as missing?</MudText>
+        <MudText Align="Align.Center" Class="mb-5">This action cannot be undone.</MudText>
+        <MudText Align="Align.Center">Despatch Ref: @DespatchRef</MudText>
+
+        <MudDialog @bind-IsVisible="nestedVisible">
+            <DialogContent>
+                <MudText>Please provide your name to complete the missing report.</MudText>
+                <MudTextField @bind-Value="UsernameInp" Label="Your name" Variant="Variant.Outlined" @ref="MudTextField"></MudTextField>
+            </DialogContent>
+            <DialogActions>
+                <MudButton Color="Color.Primary" OnClick="Submit">Complete</MudButton>
+                <MudButton OnClick="CancelNested">Cancel</MudButton>
+            </DialogActions>
+        </MudDialog>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">No</MudButton>
+        <MudButton Color="Color.Primary" OnClick="FirstPrompt">Yes</MudButton>
+    </DialogActions>
+</MudDialog>
+
+
+@code {
+    [CascadingParameter] MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public string DespatchRef { get; set; } = default!;
+
+    public ElementReference UsernameInputReference { get; set; }
+    public MudTextField<String> MudTextField { get; set; }
+
+    public String UsernameInp { get; set; }
+
+    private bool nestedVisible;
+
+    private void FirstPrompt() => nestedVisible = true;
+
+    async Task Submit()
+    {
+        if (string.IsNullOrWhiteSpace(UsernameInp))
+        {
+            //await UsernameInputReference.FocusAsync();
+            await MudTextField.FocusAsync();
+
+            MudTextField.Error = true;
+            MudTextField.ErrorText = "You must provide a name.";
+
+            return;
+        }
+
+        nestedVisible = false;
+
+        await Task.Delay(1);
+
+        MudDialog.Close(DialogResult.Ok<string>(UsernameInp));
+    }
+
+    void Cancel() => MudDialog.Cancel();
+
+    void CancelNested() => nestedVisible = false;
+}

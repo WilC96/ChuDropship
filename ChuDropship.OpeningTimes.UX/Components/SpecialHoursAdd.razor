@@ -1,0 +1,300 @@
+@using System.ComponentModel.DataAnnotations;
+@using ChuDropship.OpeningTimes.BL.Helpers;
+@using ChuDropship.OpeningTimes.BL.Services.Clients.Requestors;
+@using Shared.Model.BigCommerce.OpeningTimes;
+@using Shared.Model.DTOs.OpeningTimes;
+@using global::Shared.Model.BigCommerce;
+@using global::Shared.Model.DTOs;
+
+@inject ISnackbar Snackbar
+@inject IDialogService _dialogService
+@inject ILocationClient _locationClient
+
+<EditForm Model="@specialHoursDto" OnValidSubmit="OnValidSubmit">
+    <DataAnnotationsValidator />
+    <MudCard Class="demo-form">
+        <MudCardContent>
+            <div>
+                <MudSelect Style="background-color:white" Class="center-mud-dropdown" T="string"
+                           @bind-Value="specialHoursDto.Label"
+                           For="@(() => specialHoursDto.Label)"
+                           Required="true"
+                           SelectedValuesChanged="OnLabelChange"
+                           Placeholder="Label select"
+                           AnchorOrigin="Origin.BottomCenter">
+                    @foreach (var label in SpecialHoursLabels)
+                    {
+                        <MudSelectItem T="string" Value="@label" />
+                    }
+                </MudSelect>
+            </div>
+            <div style="margin-top:15px">
+                <MudDatePicker @bind-Date="specialHoursDto.Date" Label="Date" />
+            </div>
+
+            <div class="flex-container" style="margin-top:15px">
+                <div style="display: flex;justify-content: center;width:100%;max-width:40px">
+                    <MudText Style="margin: auto">Opening:</MudText>
+                </div>
+                <div style="max-width: 95px;min-width: 85px;padding: 0 0 10px 0">
+                    <MudSelect Disabled="@(IsClosed)" Style="margin-top: 15px" T="string"
+                               @bind-Value="specialHoursDto.OpeningHour"
+                               Label="Hour"
+                               Variant="Variant.Outlined" Margin="Margin.Dense"
+                               AnchorOrigin="Origin.BottomCenter">
+                        @for (var i = 0; i < 24; i++)
+                        {
+                            if (i < 10)
+                            {
+                                var selectionValue = $"0{i}";
+
+                                <MudSelectItem T="string" Value="@(selectionValue)" />
+                            }
+                            else
+                            {
+                                <MudSelectItem T="string" Value="@(i.ToString())" />
+                            }
+                        }
+                    </MudSelect>
+                </div>
+                <div style="max-width: 110px;min-width: 100px;padding: 0 0 10px 0">
+                    <MudSelect Disabled="@(IsClosed)" Style="margin-top: 15px" T="string"
+                               @bind-Value="specialHoursDto.OpeningMinute"
+                               Label="Minute"
+                               Variant="Variant.Outlined" Margin="Margin.Dense"
+                               AnchorOrigin="Origin.BottomCenter">
+                        <MudSelectItem T="string" Value="@("00")" />
+                        <MudSelectItem T="string" Value="@("15")" />
+                        <MudSelectItem T="string" Value="@("30")" />
+                        <MudSelectItem T="string" Value="@("45")" />
+                    </MudSelect>
+                </div>
+            </div>
+            <div class="flex-container">
+                <div style="display: flex;justify-content: center;width:100%;max-width:40px">
+                    <MudText Style="margin: auto">Closing:</MudText>
+                </div>
+                <div style="max-width: 95px;min-width: 85px;padding: 0 0 10px 0">
+                    <MudSelect Disabled="@(IsClosed)" style="margin-top: 15px" T="string"
+                               @bind-Value="specialHoursDto.ClosingHour"
+                               Label="Hour"
+                               Variant="Variant.Outlined" Margin="Margin.Dense"
+                               AnchorOrigin="Origin.BottomCenter">
+                        @for (var i = 0; i < 24; i++)
+                        {
+                            if (i < 10)
+                            {
+                                var selectionValue = $"0{i}";
+
+                                <MudSelectItem T="string" Value="@(selectionValue)" />
+                            }
+                            else
+                            {
+                                <MudSelectItem T="string" Value="@(i.ToString())" />
+                            }
+                        }
+                    </MudSelect>
+                </div>
+                <div style="max-width: 110px;min-width: 100px;padding: 0 0 10px 0">
+                    <MudSelect Disabled="@(IsClosed)" Style="margin-top: 15px" T="string"
+                               @bind-Value="specialHoursDto.ClosingMinute"
+                               Label="Minute"
+                               Variant="Variant.Outlined" Margin="Margin.Dense"
+                               AnchorOrigin="Origin.BottomCenter">
+                        <MudSelectItem T="string" Value="@("00")" />
+                        <MudSelectItem T="string" Value="@("15")" />
+                        <MudSelectItem T="string" Value="@("30")" />
+                        <MudSelectItem T="string" Value="@("45")" />
+                    </MudSelect>
+                </div>
+            </div>
+            <div class="flex-container">
+                <MudCheckBox T="bool"
+                             Style="margin-top:5px" @bind-Checked="SelectedIsClosedCheckBox"
+                             Label="Set Closed"
+                             LabelPosition="LabelPosition.End"
+                             Color="Color.Dark"
+                             Size="Size.Medium"></MudCheckBox>
+                <div style="width:50%"></div>
+            </div>
+        </MudCardContent>
+        <MudCardActions>
+            <MudButton Class="chu-ot-button rounded-0" ButtonType="ButtonType.Submit" Color="Color.Success">Add</MudButton>
+            <MudButton Class="chu-ot-button rounded-0" Color="Color.Error" OnClick="Cancel">Cancel</MudButton>
+        </MudCardActions>
+    </MudCard>
+</EditForm>
+
+
+@code {
+    [CascadingParameter]
+    MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public CancellationToken ct { get; set; } = default!;
+
+    [Parameter]
+    public Location location { get; set; } = default!;
+
+    private AddSpecialHoursDto specialHoursDto = new AddSpecialHoursDto();
+
+    private List<string> SpecialHoursLabels = default!;
+
+    private bool IsClosed;
+    private bool _selectedIsClosedCheckBox;
+    private bool SelectedIsClosedCheckBox
+    {
+        get => _selectedIsClosedCheckBox;
+        set
+        {
+            if (_selectedIsClosedCheckBox != value)
+            {
+                _selectedIsClosedCheckBox = value;
+
+                SetIsClosed(value);
+            }
+        }
+    }
+
+    protected override Task OnInitializedAsync()
+    {
+        specialHoursDto.Date = DateTime.Today;
+        SpecialHoursLabels = OpeningTimesTestData.GetSpecialHoursLabels();
+        specialHoursDto.Label = "Store Closed � Temporarily";
+
+        StateHasChanged();
+        return base.OnInitializedAsync();
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    public void SetIsClosed(bool value)
+    {
+        specialHoursDto.OpeningHour = default!;
+        specialHoursDto.OpeningMinute = default!;
+        specialHoursDto.ClosingHour = default!;
+        specialHoursDto.ClosingMinute = default!;
+
+        specialHoursDto.Closed = value;
+
+        IsClosed = value;
+    }
+
+    private void OnValidSubmit()
+    {
+        if (ValidateSpecialHoursInput())
+        {
+            location.SpecialHours.Add(MapSpecialHours());
+
+            Snackbar.Add($"Special hours for {location.Label} updated", Severity.Success);
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        else
+        {
+            Cancel();
+        }
+    }
+
+    private void OnLabelChange()
+    {
+        var currentYear = DateTime.Now.Year;
+        var dateAutoFilled = false;
+
+        if (specialHoursDto.Label.Equals("New Year�s Day"))
+        {
+            specialHoursDto.Date = new DateTime(currentYear + 1, 1, 1);
+            dateAutoFilled = true;
+        }
+        if (specialHoursDto.Label.Equals("2nd January"))
+        {
+            specialHoursDto.Date = new DateTime(currentYear + 1, 1, 2);
+            dateAutoFilled = true;
+        }
+        if (specialHoursDto.Label.Equals("Christmas Day"))
+        {
+            specialHoursDto.Date = new DateTime(currentYear, 12, 25);
+            dateAutoFilled = true;
+        }
+        if (specialHoursDto.Label.Equals("Boxing Day"))
+        {
+            specialHoursDto.Date = new DateTime(currentYear, 12, 26);
+            dateAutoFilled = true;
+        }
+        if (specialHoursDto.Label.Equals("King's Coronation"))
+        {
+            specialHoursDto.Date = new DateTime(currentYear, 5, 6);
+            dateAutoFilled = true;
+        }
+
+        if (!dateAutoFilled)
+        {
+            specialHoursDto.Date = DateTime.Today;
+        }
+
+        StateHasChanged();
+    }
+
+    private bool ValidateSpecialHoursInput()
+    {
+        if (specialHoursDto.Date is null)
+        {
+            Snackbar.Add("No changes made - Date Input Error", Severity.Warning);
+            return false;
+        }
+        else
+        {
+            if (specialHoursDto.Date < DateTime.Today)
+            {
+                Snackbar.Add($"No changes made - Cannot add special hours before today: {specialHoursDto.Date.Value.ToString("yyyy-MM-dd")}", Severity.Warning);
+
+                return false;
+            }
+
+            for (int i = location.SpecialHours.Count - 1; i >= 0; i--)
+            {
+                if (specialHoursDto.Date.Equals(DateTime.Parse(location.SpecialHours[i].Date!)))
+                {
+                    location.SpecialHours.RemoveAt(i);
+                    StateHasChanged();
+
+                    Snackbar.Add($"Replaced existing special hours for {specialHoursDto.Date.Value.ToString("yyyy-MM-dd")}", Severity.Info);
+                }
+            }
+        }
+
+        if (!specialHoursDto.Closed)
+        {
+            if (string.IsNullOrEmpty(specialHoursDto.OpeningHour) ||
+            string.IsNullOrEmpty(specialHoursDto.OpeningMinute) ||
+            string.IsNullOrEmpty(specialHoursDto.ClosingHour) ||
+            string.IsNullOrEmpty(specialHoursDto.ClosingMinute))
+            {
+                Snackbar.Add("No changes made - Times Input Error", Severity.Warning);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private SpecialHours MapSpecialHours()
+    {
+        return new SpecialHours()
+            {
+                Label = specialHoursDto.Label,
+                Date = specialHoursDto.Date!.Value.ToString("yyyy-MM-dd"),
+                Open = specialHoursDto.Closed ? false : true,
+                Opening = specialHoursDto.Closed ? "00:00" : $"{specialHoursDto.OpeningHour}:{specialHoursDto.OpeningMinute}",
+                Closing = specialHoursDto.Closed ? "00:00" : $"{specialHoursDto.ClosingHour}:{specialHoursDto.ClosingMinute}"
+            };
+    }
+
+    //private async void ViewSpecialHours()
+    //{
+    //    var parameters = new DialogParameters();
+    //    parameters.Add("ct", ct);
+    //    parameters.Add("location", location);
+
+    //    await _dialogService.ShowAsync<SpecialHoursView>($"{location.Label} Special Hours", parameters);
+    //}
+}

@@ -1,0 +1,62 @@
+@using Microsoft.AspNetCore.Components.Web;
+@using Microsoft.JSInterop
+@using Serilog;
+@using System.Text.RegularExpressions;
+@using Shared.Model.StoreCodes
+
+@inherits GoodsIn.UX.Components.BaseCompClass
+
+<MudSelect Style="background-color:white; width:100%; height:56px; max-height:56px;"
+           Class="center-mud-dropdown"
+           SelectedValuesChanged="OnSelectionMud"
+           T="string"
+           MaxHeight="400"
+           Margin="Margin.Dense"
+           Placeholder="@PlaceHolder"
+           AnchorOrigin="Origin.BottomCenter"
+           Variant="Variant.Outlined">
+    @if (SelectFrom?.Any() ?? false)
+    {
+        foreach (string selection in SelectFrom.OrderBy(s => s))
+        {
+            <MudSelectItem T="string" Value="@selection" />
+        }
+    }
+</MudSelect>
+
+@code {
+    [CascadingParameter(Name = "ChuOnSelectedPickListSelectFrom")]
+    public List<string>? SelectFrom { get; set; }
+
+    [CascadingParameter(Name = "ChuOnSelectedPickListPlaceHolder")]
+    public string PlaceHolder { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback<string?> OnSelected { get; set; }
+
+    private string? _value;
+
+    private string Value
+    {
+        get => _value ?? string.Empty;
+        set
+        {
+            if (_value != value)
+            {
+                _value = value;
+            }
+        }
+    }
+
+    // protected override async Task OnParametersSetAsync()
+    // {
+    //     await InvokeAsync(StateHasChanged);
+    // }
+
+    public async Task OnSelectionMud(IEnumerable<string> values)
+    {
+        Value = values.First() ?? string.Empty;
+
+        await OnSelected.InvokeAsync(_value);
+    }
+}

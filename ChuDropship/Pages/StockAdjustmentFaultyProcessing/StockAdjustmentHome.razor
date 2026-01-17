@@ -1,0 +1,86 @@
+@page "/Stock-adjustments/Home"
+@using ChuDropship.ISM.BL.Services
+@using global::Shared.StateContainers.UserInfo
+
+@inherits BaseCompClass
+
+<head>
+    <link href="css/components/stock.Adjustments.css" rel="stylesheet" />
+</head>
+
+<div class="page">
+    <main>
+        <div class="d-flex justify-content-between">
+            <MudText Typo="Typo.h4" Style="white-space:nowrap;padding-bottom:5px">
+                Stock Adjustments
+            </MudText>
+
+            @if (!string.IsNullOrEmpty(_userInfoService.BranchCode) && !string.IsNullOrEmpty(_userInfoService.BranchName))
+            {
+                <MudText Class="pt-2" Typo="Typo.h5" Style="white-space:nowrap;padding-bottom:5px">
+                    Hello, @_userInfoService.BranchName (@_userInfoService.BranchCode)
+                </MudText>
+            }
+            else if (!string.IsNullOrEmpty(_userInfoService.UserName))
+            {
+                <MudText Class="pt-2" Typo="Typo.h5" Style="white-space:nowrap;padding-bottom:5px">
+                    @_userInfoService.UserName
+                </MudText>
+            }
+        </div>
+
+        @if (IsLoading)
+        {
+            <div>
+                <MudProgressLinear Color="Color.Dark" Indeterminate="true" Class="my-7" />
+            </div>
+        }
+        else
+        {
+            <div class="chu-top-border" style="margin-top:13px;">
+                <MudPaper Elevation="1" Square="true" Outlined="true">
+                    Hey
+                </MudPaper>
+            </div>
+        }
+    </main>
+</div>
+
+
+@code {
+    [Inject]
+    private IJSRuntime _js { get; set; } = default!;
+
+    [Inject]
+    private ISnackbar _snackbar { get; set; } = default!;
+
+    [Inject]
+    private IDialogService _dialogService { get; set; } = default!;
+
+    [Inject]
+    private NavigationManager _navigationManager { get; set; } = default!;
+
+    [Inject]
+    private UserInfoStateService _userInfoService { get; set; } = default!;
+
+    [Inject]
+    private IReadOnlyIsmAzureRepo _readOnlyRepo { get; set; } = default!;
+
+    [Inject]
+    private IWriteOnlyIsmAzureRepo _writeOnlyRepo { get; set; } = default!;
+
+    private bool IsLoading { get; set; } = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+
+        IsLoading = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        
+    }
+
+}

@@ -1,0 +1,712 @@
+@using MudBlazor;
+@using ChuDropship.Extensions
+@using ChuDropship.GoodsIn.BL;
+@using ChuDropship.GoodsIn.Entities;
+@using ChuDropship.GoodsIn.Entities.Deliveries;
+@using ChuDropship.GoodsIn.UX.Components;
+@using ChuDropship.GoodsIn.UX.Components.Deliveries.DespatchLines
+@using ChuDropship.GoodsIn.UX.Components.Deliveries.Modals;
+@using ChuDropship.SqlDataAccess.GoodsIn
+@using Serilog;
+@using Shared.StateContainers.GoodsIn
+
+@inherits BaseCompClass
+
+<CascadingValue Value="@this">
+    @if (IsLoading)
+    {
+        <p>Loading despatch lines</p>
+        <div>
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-7" />
+        </div>
+    }
+    else if (IsLoadError)
+    {
+        <p>There was a problem loading this page. Check dependencies.</p>
+    }
+    else
+    {
+        if (Despatch != null)
+        {
+            if (DespatchLines.Any())
+            {
+                <div class="row" style="margin-bottom: 1rem">
+                    <div class="col-12 col-md-5 mb-md-0">
+                        <DespatchInfoCard></DespatchInfoCard>
+                    </div>
+
+                    <div class="col-12 col-md-7">
+                        @if (!IsReadOnly)
+                        {
+                            <MudPaper Style="border-top: 2px solid rgb(26, 25, 21) !important; padding-bottom: 8px; height: 100%;" Outlined="true" Square="true">
+                                <div class="d-flex flex-column">
+                                    <div class="py-2 px-4">
+                                        <div class="float-start">
+                                            <h5>
+                                                Delivery scanner
+                                            </h5>
+                                        </div>
+                                        <MudButton Class="float-end"
+                                                   Disabled="DisableConfirmDeliveryButton"
+                                                   Style="border-radius: 0px;"
+                                                   Size="Size.Small"
+                                                   OnClick="ConfirmDelivery"
+                                                   Variant="Variant.Filled"
+                                                   StartIcon="@Icons.Material.Filled.Check" Color="Color.Success">Confirm delivery</MudButton>
+                                    </div>
+
+                                    <div class="px-4">
+                                        <MudText Typo="Typo.body2" Style="white-space: normal;">
+                                            Scan or enter product SKU for each item in your delivery.
+                                        </MudText>
+                                    </div>
+
+                                    <div class="px-4 py-2">
+                                        <ProductScanForm @ref="ProductScanFormRef" OnProductFound="OnProductScan"></ProductScanForm>
+                                    </div>
+                                </div>
+                            </MudPaper>
+                        }
+                        else
+                        {
+                            <CascadingValue Name="ConfirmationSummary" Value="@ConfirmationSummary">
+                                <ConfirmationSummaryCard></ConfirmationSummaryCard>
+                            </CascadingValue>
+                        }
+                    </div>
+                </div>
+
+                @if (IsLoadingLines)
+                {
+                    <p>Loading product lines</p>
+                }
+                else if (!IsReadOnly)
+                {
+                    <CascadingValue Name="DespatchDetailsCancellationTokenSource" Value="@StopwatchCancellationTokenSource">
+                        <ActiveDespatchLines OnDisableConfirmDeliveryButton="OnSetConfirmDeliveryActive" @ref="ActiveDespatchLinesRef"></ActiveDespatchLines>
+                    </CascadingValue>
+                }
+                else
+                {
+                    <SummaryDespatchLines></SummaryDespatchLines>
+                }
+
+            }
+            else
+            {
+                <p class="text-center">
+                    Unexpected error when trying to load despatch information, please try again later.
+                </p>
+            }
+        }
+        else
+        {
+            <p class="text-center">
+                No despatch information found.
+            </p>
+        }
+    }
+</CascadingValue>
+
+@code {
+    [CascadingParameter(Name = "Despatch")]
+    public DespatchHeader? Despatch { get; set; } = null;
+
+    [Inject]
+    public ISnackbar Snackbar { get; set; } = default!;
+
+    [Inject]
+    public IDialogService? DialogService { get; set; }
+
+    [Inject]
+    public IDespatches? DespatchService { get; set; } = null;
+
+    [Inject]
+    public IDeliveryConfirmation? DeliveryConfirmation { get; set; } = null;
+
+    [Inject]
+    public IGoodsInIntranetSql? _intranetSqlDataAccessClient { get; set; } = null;
+
+    [Inject]
+    private GoodsInSnackbarInvoke? _goodsInSnackbarInvoke { get; set; }
+
+    [Parameter]
+    public EventCallback<ConfirmationResult> OnConfirmation { get; set; }
+
+    private ProductScanForm? ProductScanFormRef;
+    private ActiveDespatchLines? ActiveDespatchLinesRef;
+
+    public CancellationTokenSource? StopwatchCancellationTokenSource { get; set; } = new();
+
+    public List<DespatchLineDto> DespatchLines { get; set; } = new();
+    public Boolean IsLoading = true;
+    public Boolean IsLoadError = false;
+    public Boolean IsLoadingLines = false;
+    public Boolean DespatchLinesLoaded = false;
+    private String loadedBranchCode = string.Empty;
+    public string ConfirmationStatement = string.Empty;
+    public Boolean IsReadOnly => !string.IsNullOrWhiteSpace(Despatch?.ConfSite);
+    public Boolean HasDespatchLines => DespatchLines?.Any() ?? false;
+    public ConfirmationSummary? ConfirmationSummary { get; set; }
+
+    private readonly SemaphoreSlim OnProductScanLock = new(1);
+    private readonly SemaphoreSlim OnProductUpdateLock = new(1);
+
+    private bool HandlingNewLine { get; set; }
+    private bool DisableConfirmDeliveryButton { get; set; } = true;
+    private bool FocusScannerAfterManualRemoval { get; set; } = false;
+
+    protected override void OnInitialized()
+    {
+        if (_goodsInSnackbarInvoke is not null)
+        {
+            _goodsInSnackbarInvoke.InvokeSnackbar += (message, severity) =>
+            {
+                HandleInvokeSnackbar(message, severity);
+            };
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadData();
+        }
+    }
+
+    private async Task LoadData()
+    {
+        if (DespatchService == null || DeliveryConfirmation == null)
+        {
+            IsLoadError = true;
+            return;
+        }
+
+        if (Despatch == null) goto FinishLoading;
+
+        List<DespatchLineDto> despatchLinesResponse = new();
+
+        if (!DespatchLines.Any())
+        {
+            try
+            {
+                despatchLinesResponse = await RetryPolicyHelper.GetItemsWithRetryAsync(
+                    () => DespatchService.GetDespatchLineDtosFromSpAsync(Despatch.DespatchRef!, _cts.Token),
+                    _cts.Token
+                );
+
+                // TEST
+                //var myTest = despatchLinesResponse.Where(p => p.DespatchLine.ProductId == "03767R18088").ToList();
+
+                if (!despatchLinesResponse.Any())
+                {
+                    Log.Information("GetDespatchLinesWithRetryAsync did not get any lines");
+
+                    despatchLinesResponse = await DespatchService.GetDespatchLineDtosAsync(Despatch.DespatchRef!, _cts.Token);
+
+                    if (despatchLinesResponse.Any())
+                    {
+                        Log.Information("GetDespatchLineDtosAsync worked");
+                        DespatchLinesLoaded = true;
+                    }
+                    else
+                    {
+                        DespatchLines = new();
+                    }
+                }
+                else
+                {
+                    Log.Information("GetDespatchLinesWithRetryAsync worked");
+                    DespatchLinesLoaded = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warning($"DeliveryChecker - Unexpected issue with getting despatch lines: {ex}");
+                despatchLinesResponse = new();
+            }
+
+            if (DespatchLinesLoaded)
+            {
+                await UpdateHeaderStatus();
+                DespatchLines = HandleDuplicateLines(despatchLinesResponse);
+            }
+        }
+
+        if (IsReadOnly)
+        {
+            if (Despatch.IsMissing ?? false)
+            {
+                ConfirmationStatement = $"Reported missing by {Despatch?.ConfWho} in branch {Despatch?.ConfSite} at {Despatch?.ConfDateTime?.ToString("g")}";
+            }
+            else
+            {
+                ConfirmationStatement = $"Confirmed by {Despatch?.ConfWho} in branch {Despatch?.ConfSite} at {Despatch?.ConfDateTime?.ToString("g")}";
+            }
+
+            //ConfirmationSummary = await DeliveryConfirmation.GetSummary(Despatch?.Id, _cts.Token);
+
+            // if (ConfirmationSummary == null)
+            // {
+            //     ConfirmationSummaryDTO summaryDto = new ConfirmationSummaryDTO(Despatch!, DespatchLines);
+            //     ConfirmationSummary = summaryDto.Data;
+            // }
+
+            try
+            {
+                ConfirmationSummaryDTO summaryDto = new ConfirmationSummaryDTO(Despatch!, DespatchLines);
+                ConfirmationSummary = summaryDto.Data;
+            }
+            catch (Exception ex)
+            {
+
+            }
+
+            // if (ConfirmationSummary == null)
+            // {
+            //     ConfirmationSummary = await DeliveryConfirmation.GetSummary(Despatch?.Id, _cts.Token);
+            // }
+        }
+
+    FinishLoading:
+
+        IsLoading = false;
+        StateHasChanged();
+    }
+
+    private async Task UpdateHeaderStatus()
+    {
+        if ((Despatch?.Id.HasValue ?? false) && Despatch?.StatusId == (int)GoodsInStatus.New && _intranetSqlDataAccessClient is not null)
+        {
+            var isSuccessful = await RetryPolicyHelper.IsSuccessfulRetryAsync(
+                () => _intranetSqlDataAccessClient.UpdateHeaderStatusAsync(CancellationToken.None, (int)Despatch.Id, (int)GoodsInStatus.InProgress),
+                _cts.Token);
+
+            if (isSuccessful)
+            {
+                Despatch.StatusId = (int)GoodsInStatus.InProgress;
+            }
+        }
+    }
+
+    private List<DespatchLineDto> HandleDuplicateLines(List<DespatchLineDto> returnedLinesFromDb)
+    {
+        List<DespatchLineDto> result = new();
+
+        // hard coded debugging on error
+        //returnedLinesFromDb.FirstOrDefault().DespatchLine.QtyDelivered = 1;
+
+        var myTest = returnedLinesFromDb.Where(p => p.DespatchLine.ProductId == "03767R18088").ToList();
+
+        // using product object
+        // var groupedBySku = returnedLinesFromDb
+        // .Where(line => !string.IsNullOrEmpty(line.Product?.SKU))
+        // .GroupBy(line => line.Product!.SKU)
+        // .ToList();
+
+        var groupedBySku = returnedLinesFromDb
+        .Where(line => !string.IsNullOrEmpty(line.DespatchLine?.ProductId))
+        .GroupBy(line => line.DespatchLine!.ProductId)
+        .ToList();
+
+        foreach (var group in groupedBySku)
+        {
+            if (group.Count() == 1)
+            {
+                result.Add(group.First());
+                continue;
+            }
+
+            int? QtyConfirmedToMap = null;
+            List<DespatchLine> splitDespatchLines = new();
+
+            foreach (var despatch in group)
+            {
+                if (despatch?.DespatchLine is not null)
+                {
+                    splitDespatchLines.Add(despatch.DespatchLine);
+                }
+
+                if (despatch?.DespatchLine?.QtyConfirmed.HasValue ?? false)
+                {
+                    QtyConfirmedToMap = group.Sum(line => line.DespatchLine?.QtyConfirmed ?? 0);
+                }
+            }
+
+            var firstLine = group.First();
+
+            // testing to make obvious
+            //firstLine.Product!.StyleText = $"DUPE {firstLine.Product.StyleText}";
+
+            var newDespatchLine = new DespatchLine
+                {
+                    Id = firstLine.DespatchLine?.Id,
+                    BranchGoodsInHeaderId = firstLine.DespatchLine?.BranchGoodsInHeaderId,
+                    ProductId = firstLine.DespatchLine?.ProductId,
+                    QtyDelivered = group.Sum(line => line.DespatchLine?.QtyDelivered ?? 0),
+                    QtyConfirmed = QtyConfirmedToMap,
+                    SplitDespatchLines = splitDespatchLines
+                };
+
+            var newDespatchLineDto = new DespatchLineDto
+                {
+                    DespatchLine = newDespatchLine,
+                    Product = firstLine.Product,
+                    Show = firstLine.Show
+                };
+
+            result.Add(newDespatchLineDto);
+        }
+
+        return result;
+    }
+
+    public async Task OnProductScan(Product? product)
+    {
+        if (Despatch == null || product == null) return;
+
+        await OnProductScanLock.WaitAsync();
+
+        // It's possible for a product line to have more than one barcode and SKU_ID
+        //Int32 index = DespatchLines.FindIndex(l => l.Product?.SKU_ID == product.SKU_ID);
+
+        try
+        {
+            if (ActiveDespatchLinesRef is not null)
+            {
+                // was this erroring?
+                //await ActiveDespatchLinesRef.OnSetConfirmDeliveryDisabled(true);
+
+                await InvokeAsync(async () => await ActiveDespatchLinesRef.OnSetConfirmDeliveryDisabled(true));
+                await Task.Delay(500);
+            }
+
+            Int32 index = DespatchLines.FindIndex(l => string.Equals(l.Product?.SKU?.ToLowerInvariant() ?? "", product.SKU!.ToLowerInvariant()));
+
+            DespatchLineDto scannedProduct;
+
+            if (index >= 0)
+            {
+                // Update the confirmed count
+                DespatchLineDto existingLine = DespatchLines[index];
+                existingLine.DespatchLine!.QtyConfirmed = (existingLine.DespatchLine.QtyConfirmed ?? 0) + 1;
+
+                // Set the scanned product variable
+                scannedProduct = existingLine;
+
+                // Remove the original location
+                DespatchLines.RemoveAt(index);
+
+                DespatchLines.Insert(0, scannedProduct);
+
+                if (!scannedProduct.Show)
+                {
+                    scannedProduct.Show = true;
+                }
+
+                await DespatchService.UpdateDeliveryLine(scannedProduct);
+            }
+            else
+            {
+                // Set additional product information
+                scannedProduct = new DespatchLineDto()
+                    {
+                        Product = product,
+                        DespatchLine = new DespatchLine()
+                        {
+                            BranchGoodsInHeaderId = Despatch.Id,
+                            ProductId = product.SKU,
+                            QtyDelivered = 0,
+                            QtyConfirmed = 1
+                        }
+                    };
+
+                DespatchLineDto? updateResponse = await DespatchService.UpdateDeliveryLine(scannedProduct);
+
+                if (updateResponse is not null)
+                {
+                    DespatchLines.Insert(0, updateResponse);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            string branch = Despatch.Branch ?? "unknown";
+            Log.Error($"Delivery Checker Error(Branch: {branch.Trim()}) - {nameof(OnProductScan)} has errored: {ex}");
+        }
+        finally
+        {
+            OnProductScanLock.Release();
+
+            if (ActiveDespatchLinesRef is not null)
+            {
+                // was this erroring?
+                //await ActiveDespatchLinesRef.OnSetConfirmDeliveryDisabled(false);
+                //await ActiveDespatchLinesRef.OnProductScan();
+
+                await InvokeAsync(async () =>
+                {
+                    await ActiveDespatchLinesRef.OnSetConfirmDeliveryDisabled(false);
+                    await ActiveDespatchLinesRef.OnProductScan();
+                });
+            }
+        }
+    }
+
+    /// <summary>
+    /// Update the despatch line
+    /// </summary>
+    /// <param name="despatchLine"></param>
+    /// <returns>True or false to display</returns>
+    public async Task<bool> DespatchLineUpdated(DespatchLineDto? despatchLine, bool forceRemoveAdditionalLines = false)
+    {
+        FocusScannerAfterManualRemoval = false;
+
+        if (Despatch == null || despatchLine == null) return false;
+
+        if (!await OnProductUpdateLock.WaitAsync(0)) // 0 no point waiting
+        {
+            return true;
+        }
+
+        Int32 index = DespatchLines.FindIndex(l => string.Equals(l.Product!.SKU, despatchLine.Product!.SKU, StringComparison.InvariantCultureIgnoreCase));
+
+        if (index >= 0)
+        {
+            if ((despatchLine.DespatchLine!.QtyDelivered == 0 && despatchLine.DespatchLine.QtyConfirmed == 0) || forceRemoveAdditionalLines)
+            {
+                bool removeLineResponse = forceRemoveAdditionalLines ? true : await PromptAdditionRemoval(despatchLine);
+
+                if (removeLineResponse)
+                {
+                    IsLoadingLines = true;
+                    ActiveDespatchLinesRef?.HandleResetButtonEnable();
+
+                    await Task.Delay(1);
+
+                    DespatchLines[index].Show = false;
+                }
+            }
+            else
+            {
+                DespatchLines[index] = despatchLine;
+            }
+        }
+        else
+        {
+            // Add new items immediately
+            await DespatchService.UpdateDeliveryLine(despatchLine);
+        }
+
+        if (IsLoadingLines)
+        {
+            IsLoadingLines = false;
+            StateHasChanged();
+        }
+
+        if (FocusScannerAfterManualRemoval)
+        {
+            await OnScannerFocus();
+        }
+
+        OnProductUpdateLock.Release();
+        return true;
+    }
+
+    public async Task ConfirmDelivery()
+    {
+        if (Despatch == null || DialogService == null) return;
+
+        if (AllDespatchLinesHaveNullQtyConfirmed())
+        {
+            //Snackbar.Add($"Despatch {Despatch!.DespatchRef} error: Qty Received columns cannot be empty!", Severity.Warning);
+
+            ConfirmationSummaryDTO summaryWhenNothing = new ConfirmationSummaryDTO(Despatch, DespatchLines);
+
+            DialogParameters modalParametersWhenNothing = new DialogParameters();
+            modalParametersWhenNothing.Add("DeliverySummary", summaryWhenNothing);
+
+            var confirmationModelWhenNothing = DialogService.Show<ConfirmPromptModalWhenNothing>(Despatch.DespatchRef, modalParametersWhenNothing);
+            var resultWhenNothing = await confirmationModelWhenNothing.Result;
+
+            if (!resultWhenNothing.Canceled)
+            {
+                ConfirmationResult confirmationResult = (ConfirmationResult)resultWhenNothing.Data;
+
+                if (confirmationResult.IsSuccessful)
+                {
+                    // If confirmation is successful then remove from local storage.
+                    //await DeliveryService.DeleteDelivery(Despatch.DespatchRef!, _cts.Token);
+                }
+
+                await OnConfirmation.InvokeAsync(confirmationResult);
+            }
+            else
+            {
+                if (ProductScanFormRef is not null)
+                {
+                    await ProductScanFormRef.ScannerFocusAsync();
+                }
+            }
+        }
+        else
+        {
+            if (StopwatchCancellationTokenSource is not null && !StopwatchCancellationTokenSource.IsCancellationRequested)
+            {
+                StopwatchCancellationTokenSource?.Cancel();
+            }
+
+            // This will build the summary information and run totals.
+            ConfirmationSummaryDTO summary = new ConfirmationSummaryDTO(Despatch, DespatchLines);
+
+            DialogParameters modalParameters = new DialogParameters();
+            modalParameters.Add("DeliverySummary", summary);
+
+            // Prompt user to provide their name and show them the summary of what they have scanned
+            var confirmationModel = DialogService.Show<ConfirmPromptModal>(Despatch.DespatchRef, modalParameters);
+            var result = await confirmationModel.Result;
+
+            if (!result.Canceled)
+            {
+                ConfirmationResult confirmationResult = (ConfirmationResult)result.Data;
+
+                if (confirmationResult.IsSuccessful)
+                {
+                    // If confirmation is successful then remove from local storage.
+                    //await DeliveryService.DeleteDelivery(Despatch.DespatchRef!, _cts.Token);
+                }
+
+                await OnConfirmation.InvokeAsync(confirmationResult);
+            }
+            else
+            {
+                if (ProductScanFormRef is not null)
+                {
+                    await ProductScanFormRef.ScannerFocusAsync();
+                }
+            }
+        }
+    }
+
+    public async Task ReportDeliveryAsMissing()
+    {
+        var parametersConfirmMissing = new DialogParameters();
+        parametersConfirmMissing.Add("DespatchRef", Despatch.DespatchRef);
+
+        var optionsConfirmMissing = new DialogOptions() { CloseButton = true, MaxWidth = MaxWidth.ExtraSmall };
+
+        var dialogConfirmMissing = DialogService!.Show<ReportMissingModal>("Report Delivery as Missing", parametersConfirmMissing, optionsConfirmMissing);
+
+        var dialogResultConfirmMissing = await dialogConfirmMissing.Result;
+
+        string? assistantName = (string)dialogResultConfirmMissing.Data;
+
+        await Task.Delay(1);
+
+        if (dialogResultConfirmMissing.Canceled == true || string.IsNullOrWhiteSpace(assistantName))
+        {
+            return;
+        }
+
+        var parametersConfirmedMissing = new DialogParameters();
+        parametersConfirmedMissing.Add("ActiveDespatchLinesRef", ActiveDespatchLinesRef);
+        parametersConfirmedMissing.Add("Despatch", Despatch);
+        parametersConfirmedMissing.Add("DespatchLines", DespatchLines);
+        parametersConfirmedMissing.Add("AssistantName", assistantName);
+
+        var optionsConfirmedMissing = new DialogOptions() { MaxWidth = MaxWidth.False, BackdropClick = false };
+
+        var dialogConfirmedMissing = DialogService!.Show<ReportMissingConfirmingModal>("Reporting as Missing", parametersConfirmedMissing, optionsConfirmedMissing);
+
+        var dialogResultConfirmedMissing = await dialogConfirmedMissing.Result;
+
+        ConfirmationResult? confirmedMissingResult = (ConfirmationResult?)dialogResultConfirmedMissing.Data;
+        await Task.Delay(1);
+
+        var branch = !string.IsNullOrEmpty(Despatch?.Branch) ? Despatch.Branch : "unknown";
+        var site = !string.IsNullOrEmpty(Despatch?.Site) ? Despatch.Site : "unknown";
+
+        if (confirmedMissingResult?.IsSuccessful ?? false)
+        {
+            Snackbar?.Add($"{Despatch?.DespatchRef} has been reported as missing to Stock Control.");
+            await OnConfirmation.InvokeAsync(confirmedMissingResult);
+            Log.Information($"Delivery Checker - Successfully reported missing by Branch: {branch.Trim()}, Site: {site.Trim()}.");
+        }
+        else
+        {
+            Snackbar?.Add($"Something went wrong. {Despatch?.DespatchRef} has NOT been reported as missing.");
+            Log.Information($"Delivery Checker - Attempt to report missing failed by Branch: {branch.Trim()}, Site: {site.Trim()}.");
+        }
+    }
+
+    private bool AllDespatchLinesHaveNullQtyConfirmed()
+    {
+        //return DespatchLines.All(despatchLineDto => !despatchLineDto.DespatchLine?.QtyConfirmed.HasValue ?? true);
+
+        return DespatchLines.All(despatchLineDto =>
+        despatchLineDto.DespatchLine?.QtyConfirmed == null ||
+        despatchLineDto.DespatchLine.QtyConfirmed == 0);
+
+        //return DespatchLines.Any(l => (l.DespatchLine?.QtyConfirmed ?? 0) > 0); // opposite effect to method name - could be quicker
+    }
+
+    private async Task<bool> PromptAdditionRemoval(DespatchLineDto despatchLine)
+    {
+        FocusScannerAfterManualRemoval = true;
+        var parameters = new DialogParameters();
+        parameters.Add("ContentText", $"You've set an additional product received value to 0.<br /> <br/> Would you like to remove {despatchLine.Product!.ProductName} from your delivery confirmation?");
+        parameters.Add("ConfirmButtonText", "Yes");
+        parameters.Add("CancelButtonText", "No");
+
+        var options = new DialogOptions() { CloseButton = true, MaxWidth = MaxWidth.ExtraSmall };
+
+        var dialog = DialogService!.Show<AreYouSure>("Remove additional product", parameters, options);
+
+        var response = await dialog.Result;
+
+        return !response.Canceled;
+    }
+
+    private void OnSetConfirmDeliveryActive(bool b)
+    {
+        DisableConfirmDeliveryButton = b;
+    }
+
+    private void HandleInvokeSnackbar(string message, string severity)
+    {
+        var mudSeverity = severity?.ToLower() switch
+        {
+            "info" => Severity.Info,
+            "success" => Severity.Success,
+            "warning" => Severity.Warning,
+            "error" => Severity.Error,
+            _ => Severity.Normal
+        };
+
+        Snackbar?.Add(message, mudSeverity);
+    }
+
+    public async Task OnScannerFocus()
+    {
+        if (ProductScanFormRef is not null)
+        {
+            if (ProductScanFormRef.IsDisabled)
+            {
+                ProductScanFormRef.IsDisabled = false;
+            }
+
+            try
+            {
+                // was this erroring?
+                //await ProductScanFormRef.ScannerFocusAsync();
+
+                await InvokeAsync(async () => await ProductScanFormRef.ScannerFocusAsync());
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "OnScannerFocus: ScannerInputRef Focus failed", ex);
+            }
+        }
+    }
+}

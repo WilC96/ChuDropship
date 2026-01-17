@@ -1,0 +1,55 @@
+@using ChuDropship.Direct.BL;
+@using Serilog;
+@using System.Text.Json;
+@using global::Shared.Model.DTOs.NewDirect;
+@inherits BaseCompClass
+
+<div class="chu-deliverto-selector">
+    <MudSelect @bind-Value="preselectValue" Style="background-color:white;width:100%;"
+               Disabled="IsLoading"
+               Dense="true"
+               Class="center-mud-dropdown"
+               SelectedValuesChanged="OnSelectionMud"
+               Variant="Variant.Outlined"
+               T="string"
+               MaxHeight="280"
+               Placeholder="Select Branch"
+               AnchorOrigin="Origin.BottomCenter">
+        @if (TansactionsByBranch.Any())
+        {
+            foreach (var branch in TansactionsByBranch.OrderBy(b => b.Label))
+            {
+                <MudSelectItem T="string" Value="@branch.Label">
+                    <div class="chu-deliverto-branch">
+                        @branch.Label (@branch.Code)
+                    </div>
+                </MudSelectItem>
+            }
+        }
+    </MudSelect>
+</div>
+
+@code {
+    [CascadingParameter(Name = "DeliverToSelectList")]
+    public List<DirectStoreAddressDto> TansactionsByBranch { get; set; } = default!;
+
+    [CascadingParameter(Name = "IsLoading")]
+    public bool IsLoading { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> OnTransactionsListSelected { get; set; }
+
+    public string? preselectValue { get; set; }
+
+    public async Task OnSelectionMud(IEnumerable<string> values)
+    {
+        if (!values.Any())
+        {
+            return;
+        }
+
+        string store = values.First();
+
+        await OnTransactionsListSelected.InvokeAsync(store);
+    }
+}

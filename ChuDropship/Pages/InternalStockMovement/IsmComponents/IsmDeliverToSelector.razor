@@ -1,0 +1,140 @@
+@using Serilog;
+@using global::Shared.Model.DTOs.ISM
+@using global::Shared.Model.DTOs.NewDirect;
+@using global::Shared.StateContainers.UserInfo;
+@inherits BaseCompClass
+
+@if (IsLoading)
+{
+    <div style="padding-top:6px">
+        <MudSkeleton SkeletonType="SkeletonType.Rectangle" Width="100%" Height="31px" />
+    </div>
+}
+else
+{
+    <div class="chu-deliverto-selector">
+        <MudSelect @bind-Value="PreselectValue" Style="background-color:white;width:100%;"
+                   Dense="true"
+                   Class="center-mud-dropdown"
+                   SelectedValuesChanged="OnSelectionMud"
+                   Variant="Variant.Outlined"
+                   T="string"
+                   MaxHeight="280"
+                   Placeholder="Select Deliver To"
+                   AnchorOrigin="Origin.BottomCenter">
+            @if (DeliveryPicklistParam.AllDeliveryAddresses.Any())
+            {
+                <MudSelectItem T="string"
+                               Value="@(DeliveryPicklistParam.AllDeliveryAddresses.FirstOrDefault(b => b.Code == "100")?.Label)">
+                    <div style="display: flex; align-items: center;">
+                        <span>Head Office (100)</span>
+                    </div>
+                </MudSelectItem>
+
+                <div class="chu-select-header">
+                    <MudSelectItem T="string">
+                        <p style="font-weight: bold; margin-bottom: 0;">Branches</p>
+                    </MudSelectItem>
+                </div>
+
+                foreach (var deliverTo in DeliveryPicklistParam.AllDeliveryAddresses.Where(b => b.Code != "100" && b.IsBusinessCentral).OrderBy(b => b.Label))
+                {
+                    <MudSelectItem T="string"
+                                   Value="@deliverTo.Label">
+                        <div class="chu-deliverto-branch">
+                            @deliverTo.Label (@deliverTo.Code)
+                        </div>
+                    </MudSelectItem>
+                }
+            }
+        </MudSelect>
+    </div>
+}
+
+@code {
+    [CascadingParameter(Name = "DeliveryPicklistParam")]
+    public IsmDeliveryAddressesParameter DeliveryPicklistParam { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback<DirectStoreAddressDto?> OnDeliverToSelected { get; set; }
+
+    [Inject]
+    private UserInfoStateService _userInfoService { get; set; } = default!;
+
+    [Inject]
+    public ISnackbar _snackbar { get; set; } = default!;
+
+    public string? PreselectValue { get; set; }
+
+    private bool IsLoading = true;
+    private bool HasInitialized = false;
+
+    protected override void OnInitialized()
+    {
+        IsLoading = true;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!HasInitialized && (DeliveryPicklistParam?.AllDeliveryAddresses.Any() ?? false))
+        {
+            HasInitialized = true;
+
+            DirectStoreAddressDto? defaultSendToLocation = null;
+
+            if (!string.IsNullOrEmpty(DeliveryPicklistParam.DeliverToCodeSaved))
+            {
+                defaultSendToLocation = DeliveryPicklistParam.AllDeliveryAddresses
+                    .FirstOrDefault(b => b?.Code?.Equals(DeliveryPicklistParam.DeliverToCodeSaved.Equals("KILNFARM", StringComparison.InvariantCultureIgnoreCase) ? "100" : DeliveryPicklistParam.DeliverToCodeSaved, StringComparison.InvariantCultureIgnoreCase) ?? false);
+            }
+
+            // else if (_userInfoService.IsBranch)
+            // {
+            //     defaultSendToLocation = DeliveryPicklistParam.AllDeliveryAddresses
+            //         .FirstOrDefault(b => b?.Label?.Equals("Chu Warehouse", StringComparison.InvariantCultureIgnoreCase) ?? false);
+            // }
+            // else
+            // {
+            //     defaultSendToLocation = DeliveryPicklistParam.AllDeliveryAddresses
+            //         .FirstOrDefault(b => b?.Label?.Contains("Aberdeen", StringComparison.InvariantCultureIgnoreCase) ?? false);
+            // }
+
+            if (!string.IsNullOrEmpty(defaultSendToLocation?.Label))
+            {
+                await ApplyPreselectValue(defaultSendToLocation.Label);
+            }
+
+            IsLoading = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public async Task OnSelectionMud(IEnumerable<string> values)
+    {
+        if (!values.Any())
+        {
+            return;
+        }
+
+        // for now
+        // if (_userInfoService.IsBranch && !fromPreselect)
+        // {
+        //     _snackbar.Add("Only head office can be selected at this time.", Severity.Info);
+        //     return;
+        // }
+
+        string addressLabel = values.First();
+
+        DirectStoreAddressDto? selectedStore = DeliveryPicklistParam.AllDeliveryAddresses.FirstOrDefault(b => b?.Label?.Equals(addressLabel, StringComparison.InvariantCultureIgnoreCase) ?? false);
+
+        await OnDeliverToSelected.InvokeAsync(selectedStore);
+    }
+
+    public async Task ApplyPreselectValue(string value)
+    {
+        PreselectValue = value;
+
+        IEnumerable<string> singleStringCollection = new List<string> { value };
+        await OnSelectionMud(singleStringCollection);
+    }
+}

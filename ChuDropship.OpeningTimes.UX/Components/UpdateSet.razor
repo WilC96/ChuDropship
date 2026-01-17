@@ -1,0 +1,281 @@
+@using ChuDropship.Client.BigCommerce;
+@using ChuDropship.OpeningTimes.BL.Services.Clients.GoogleBusiness;
+@using ChuDropship.OpeningTimes.BL.Services.Clients.Requestors;
+@using ChuDropship.SqlDataAccess;
+@using Shared.Model.BigCommerce.OpeningTimes;
+@using Shared.StateContainers.OpeningTimes;
+@using global::Shared.MailService;
+@using global::Shared.Model.BigCommerce;
+@using Serilog;
+@using System.Net.Mail;
+@using System.Text
+@using global::Shared.StateContainers;
+
+@inject QuotaState quotaState
+@inject IMailService _mailService
+@inject ISnackbar Snackbar
+
+@inject ILocationClient _locationClient
+@inject IGoogleApiClient _googleApiClient
+@inject IIntranetSqlDataAccessClient _intranetSqlDataAccessClient
+
+@*@inject IGoogleApiUserAccountClient _googleApiUserAccountClient*@
+
+@if (!SubmitLoading)
+{
+    @if (CanDisplay && IsHeadOffice)
+    {
+        <MudDialog>
+            <TitleContent>
+                <MudText Typo="Typo.h6">
+                    Confirm Opening Times to Submit
+                </MudText>
+                @*<MudText Typo="Typo.body1">
+        Remaining Quotas: @quotaState.GetQuota()
+        </MudText>*@
+            </TitleContent>
+            <DialogContent>
+                <MudTextField Value="@location.Label" Label="Location" ReadOnly="true" />
+                <MudTextField Value="@Monday" Label="Monday" ReadOnly="true" />
+                <MudTextField Value="@Tuesday" Label="Tuesday" ReadOnly="true" />
+                <MudTextField Value="@Wednesday" Label="Wednesday" ReadOnly="true" />
+                <MudTextField Value="@Thursday" Label="Thursday" ReadOnly="true" />
+                <MudTextField Value="@Friday" Label="Friday" ReadOnly="true" />
+                <MudTextField Value="@Saturday" Label="Saturday" ReadOnly="true" />
+                <MudTextField Value="@Sunday" Label="Sunday" ReadOnly="true" />
+            </DialogContent>
+            <DialogActions>
+                <MudButton Class="chu-ot-button rounded-0" Color="Color.Error" OnClick="Cancel">Cancel</MudButton>
+                <MudButton Class="chu-ot-button rounded-0" Color="Color.Success" OnClick="SaveChangesConfirmAsync">Ok</MudButton>
+            </DialogActions>
+        </MudDialog>
+    }
+    else if (CanDisplay && !IsHeadOffice)
+    {
+        <MudDialog>
+            <TitleContent>
+                <MudText Typo="Typo.h6">
+                    Confirm Opening Times to Submit
+                </MudText>
+                @*<MudText Typo="Typo.body1">
+        Remaining Quotas: @quotaState.GetQuota()
+        </MudText>*@
+            </TitleContent>
+            <DialogContent>
+                <MudTextField Value="@Monday" Label="Monday" ReadOnly="true" />
+                <MudTextField Value="@Tuesday" Label="Tuesday" ReadOnly="true" />
+                <MudTextField Value="@Wednesday" Label="Wednesday" ReadOnly="true" />
+                <MudTextField Value="@Thursday" Label="Thursday" ReadOnly="true" />
+                <MudTextField Value="@Friday" Label="Friday" ReadOnly="true" />
+                <MudTextField Value="@Saturday" Label="Saturday" ReadOnly="true" />
+                <MudTextField Value="@Sunday" Label="Sunday" ReadOnly="true" />
+            </DialogContent>
+            <DialogActions>
+                <MudButton Class="chu-ot-button rounded-0" Color="Color.Error" OnClick="Cancel">Cancel</MudButton>
+                <MudButton Class="chu-ot-button rounded-0" Color="Color.Success" OnClick="SaveChangesConfirmAsync">Ok</MudButton>
+            </DialogActions>
+        </MudDialog>
+    }
+    else
+    {
+        <MudDialog>
+            <DialogContent>
+                <div>
+                    <MudProgressLinear Color="Color.Dark" Indeterminate="true" Class="my-7" />
+                </div>
+            </DialogContent>
+        </MudDialog>
+    }
+
+}
+else
+{
+    <MudDialog>
+        <DialogContent>
+            <div>
+                <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-7" />
+            </div>
+        </DialogContent>
+    </MudDialog>
+}
+
+
+@code {
+    [CascadingParameter]
+    public MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public CancellationToken ct { get; set; } = default!;
+
+    [Parameter]
+    public string storeHash { get; set; } = default!;
+
+    [Parameter]
+    public Location location { get; set; } = default!;
+
+    [Parameter]
+    public bool IsHeadOffice { get; set; }
+
+    [Parameter]
+    public StoreConfiguration StoreConfigs { get; set; } = default!;
+
+    private bool CanDisplay { get; set; }
+
+    private bool SubmitLoading { get; set; }
+
+    private string Monday { get; set; } = default!;
+    private string Tuesday { get; set; } = default!;
+    private string Wednesday { get; set; } = default!;
+    private string Thursday { get; set; } = default!;
+    private string Friday { get; set; } = default!;
+    private string Saturday { get; set; } = default!;
+    private string Sunday { get; set; } = default!;
+
+
+    protected override Task OnInitializedAsync()
+    {
+        CanDisplay = false;
+        SubmitLoading = false;
+
+        Monday = location.OperatingHours.Monday!.Open ?
+        $"{location.OperatingHours.Monday.Opening} - {location.OperatingHours.Monday!.Closing}" : "Closed";
+
+        Tuesday = location.OperatingHours.Tuesday!.Open ?
+        $"{location.OperatingHours.Tuesday.Opening} - {location.OperatingHours.Tuesday.Closing}" : "Closed";
+
+        Wednesday = location.OperatingHours.Wednesday!.Open ?
+        $"{location.OperatingHours.Wednesday.Opening} - {location.OperatingHours.Wednesday.Closing}" : "Closed";
+
+        Thursday = location.OperatingHours.Thursday!.Open ?
+        $"{location.OperatingHours.Thursday.Opening} - {location.OperatingHours.Thursday.Closing}" : "Closed";
+
+        Friday = location.OperatingHours.Friday!.Open ?
+        $"{location.OperatingHours.Friday.Opening} - {location.OperatingHours.Friday.Closing}" : "Closed";
+
+        Saturday = location.OperatingHours.Saturday!.Open ?
+        $"{location.OperatingHours.Saturday.Opening} - {location.OperatingHours.Saturday.Closing}" : "Closed";
+
+        Sunday = location.OperatingHours.Sunday!.Open ?
+        $"{location.OperatingHours.Sunday.Opening} - {location.OperatingHours.Sunday.Closing}" : "Closed";
+
+        CanDisplay = true;
+
+        StateHasChanged();
+        return base.OnInitializedAsync();
+    }
+
+
+    private async Task SaveChangesConfirmAsync()
+    {
+        SubmitLoading = true;
+        StateHasChanged();
+        await Task.Delay(1);
+
+        // Real calls...
+        var bcTransactionResponse = await _locationClient.UpdateLocationAsync(location, ct);
+        //var isPatchSuccessful = _googleApiClient.PatchOpeningHours(location);
+
+        //var isServiceAccountPatchSuccessfulTest =
+        //_googleApiClient.PatchHeadOfficeOpeningHoursTest(location);
+
+        // This will break hosted service as broker is used
+        //var isUserAccountPatchSuccessfulTest =
+        //_googleApiUserAccountClient.PatchHeadOfficeOpeningHoursTest(location);
+
+        //(string branchCode, string day, string opening, string closing, CancellationToken ct);
+
+        if (!string.IsNullOrEmpty(location.Code))
+        {
+            await UpdateShopOpeningTimeAsync(DayOfWeekEnum.Monday, location.OperatingHours.Monday, ct);
+            await UpdateShopOpeningTimeAsync(DayOfWeekEnum.Tuesday, location.OperatingHours.Tuesday, ct);
+            await UpdateShopOpeningTimeAsync(DayOfWeekEnum.Wednesday, location.OperatingHours.Wednesday, ct);
+            await UpdateShopOpeningTimeAsync(DayOfWeekEnum.Thursday, location.OperatingHours.Thursday, ct);
+            await UpdateShopOpeningTimeAsync(DayOfWeekEnum.Friday, location.OperatingHours.Friday, ct);
+            await UpdateShopOpeningTimeAsync(DayOfWeekEnum.Saturday, location.OperatingHours.Saturday, ct);
+            await UpdateShopOpeningTimeAsync(DayOfWeekEnum.Sunday, location.OperatingHours.Sunday, ct);
+        }
+
+        if (bcTransactionResponse is null)
+        {
+            //Snackbar.Add($"Failed to update Opening Times for {location.Label}. Quota not consumed.", Severity.Error);
+
+            Snackbar.Add($"Failed to update Opening Times for {location.Label}.", Severity.Error);
+            Log.Error($"Update request to Big Commerce failed for location: {location.Label}");
+
+            Cancel();
+        }
+        else
+        {
+            //quotaState.UseQuota();
+            Snackbar.Add($"Big Commerce Updated with Opening Times for {location.Label}", Severity.Success);
+
+            // Don't send out emails when testing on Sandbox
+            if (StoreConfigs.Name!.Equals("Live"))
+            {
+                _mailService.SendEmailOnOpeningHoursUpdate(
+                    $"{location.Label} Opening Hours Updated",
+                    GetUpdateEmailMessage());
+            }
+        }
+
+        //Snackbar.Add("Google not updated - Testing with empty location patch to google", Severity.Error);
+
+        SubmitLoading = false;
+        StateHasChanged();
+
+        MudDialog.Close(DialogResult.Ok(true));
+    }
+
+    private String GetUpdateEmailMessage()
+    {
+        StringBuilder result = new StringBuilder();
+
+        result.AppendLine($"Opening hours have been changed for {location.Label}. Google may need editing to reflect this. Thanks.");
+        result.AppendLine(" ");
+        result.AppendLine("The new opening hours are as follows:");
+        result.AppendLine($"Monday:    {Monday}");
+        result.AppendLine($"Tuesday:   {Tuesday}");
+        result.AppendLine($"Wednesday: {Wednesday}");
+        result.AppendLine($"Thursday:  {Thursday}");
+        result.AppendLine($"Friday:    {Friday}");
+        result.AppendLine($"Saturday:  {Saturday}");
+        result.AppendLine($"Sunday:    {Sunday}");
+
+        if (location.SpecialHours.Any(c => c.DateT != null && c.DateT >= DateTime.Today.Date))
+        {
+            result.AppendLine(" ");
+            result.AppendLine("There are special hours:");
+
+            foreach (var specialHours in location.SpecialHours.Where(c => c.DateT != null && c.DateT >= DateTime.Today.Date).OrderByDescending(c => c.DateT))
+            {
+                string label = string.IsNullOrWhiteSpace(specialHours.Label) ? $"{specialHours.DateT:D}" : specialHours.Label;
+
+                string openHours = specialHours.Open == false ? "Closed" : $"{specialHours.Opening} - {specialHours.Closing}";
+                string additionalInformation = specialHours.Open == false && specialHours.AllDay ? "" : $"{specialHours.Opening} - {specialHours.Closing}";
+
+                result.AppendLine($"{label}:  {openHours} {additionalInformation}");
+            }
+        }
+
+        return result.ToString();
+    }
+
+    private async ValueTask UpdateShopOpeningTimeAsync(DayOfWeekEnum day, DailyOpening? operatingHours, CancellationToken ct)
+    {
+        try
+        {
+            if (operatingHours is not null)
+            {
+                string dayString = day.ToString();
+                string opening = operatingHours.Open ? dayString : string.Empty;
+                await _intranetSqlDataAccessClient.SpShopOpeningTimesUpdateAsync(location.Code!, dayString, operatingHours.Opening ?? "", operatingHours.Closing ?? "", ct);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"{ex}");
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

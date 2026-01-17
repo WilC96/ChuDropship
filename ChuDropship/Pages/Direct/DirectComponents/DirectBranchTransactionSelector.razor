@@ -1,0 +1,121 @@
+@using ChuDropship.Direct.BL;
+@using Serilog;
+@using System.Text.Json;
+@using global::Shared.Model.DTOs.NewDirect;
+@inherits BaseCompClass
+
+<div class="chu-deliverto-selector">
+    <MudSelect @bind-Value="PreselectValue" Style="background-color:white;width:100%;"
+               Disabled="IsLoading"
+               Dense="true"
+               Class="center-mud-dropdown"
+               SelectedValuesChanged="OnSelectionMud"
+               Variant="Variant.Outlined"
+               T="string"
+               MaxHeight="280"
+               Placeholder="Select Transaction"
+               AnchorOrigin="Origin.BottomCenter">
+        @if (AllTransactionsFromDat.Any())
+        {
+            foreach (var transaction in OrderTransactionsByDate())
+            {
+                if (!string.IsNullOrEmpty(transaction.ReceiptNumber))
+                {
+                    <MudSelectItem T="string" Value="@transaction.ReceiptNumber">
+                        <div class="chu-deliverto-branch">
+                            @(!string.IsNullOrEmpty(transaction.SetDate) ? transaction.SetDate : "dd-MM-yy 00:00") (@TryGetCustomerName(transaction))
+                        </div>
+                    </MudSelectItem>
+                }
+            }
+        }
+    </MudSelect>
+</div>
+
+@code {
+    [CascadingParameter(Name = "AllTransactionsFromDat")]
+    public List<DirectTransaction> AllTransactionsFromDat { get; set; } = default!;
+
+    [CascadingParameter(Name = "CurrentReceiptNumber")]
+    public string? CurrentReceiptNumber { get; set; }
+
+    [CascadingParameter(Name = "IsLoading")]
+    public bool IsLoading { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> OnTransactionSelected { get; set; }
+
+    [Parameter]
+    public EventCallback OnPreselectionCompleted { get; set; }
+
+    private string? PreselectValue { get; set; }
+
+    private string? PreviousReceiptNumber { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        bool areEqual = CurrentReceiptNumber?.Equals(PreviousReceiptNumber) ?? false;
+
+        if (!string.IsNullOrEmpty(CurrentReceiptNumber) && !areEqual)
+        {
+            bool exists = AllTransactionsFromDat
+            .Any(transaction => transaction.ReceiptNumber != null && transaction.ReceiptNumber.Contains(CurrentReceiptNumber));
+
+            if (exists && !IsLoading)
+            {
+                ApplyPreselectValue(CurrentReceiptNumber);
+                PreviousReceiptNumber = CurrentReceiptNumber;
+                await OnPreselectionCompleted.InvokeAsync();
+            }
+        }
+    }
+
+    public async Task OnSelectionMud(IEnumerable<string> values)
+    {
+        if (!values.Any())
+        {
+            return;
+        }
+
+        string receiptNumber = values.First();
+
+        await OnTransactionSelected.InvokeAsync(receiptNumber);
+    }
+
+    public void ApplyPreselectValue(string value) => PreselectValue = value;
+
+    private List<DirectTransaction> OrderTransactionsByDate()
+    {
+        List<KeyValuePair<DateTime?, DirectTransaction>> datePairs = AllTransactionsFromDat
+            .Select(transaction => new KeyValuePair<DateTime?, DirectTransaction>(ParseSetDate(transaction.SetDate), transaction))
+            .ToList();
+
+        List<DirectTransaction> orderedTransactions = datePairs
+            .OrderBy(pair => pair.Key)
+            .Select(pair => pair.Value)
+            .ToList();
+
+        return orderedTransactions;
+    }
+
+    private string TryGetCustomerName(DirectTransaction t)
+    {
+        string title = t.Customer?.Title ?? string.Empty;
+        string foreName = t.Customer?.Forename ?? string.Empty;
+        string surName = t.Customer?.Surname ?? string.Empty;
+
+        return string.IsNullOrEmpty(title) || string.IsNullOrEmpty(foreName) || string.IsNullOrEmpty(surName)
+            ? "Unknown"
+            : $"{title} {foreName} {surName}";
+    }
+
+    private DateTime? ParseSetDate(string? setDate)
+    {
+        if (DateTime.TryParseExact(setDate, "yy-MM-dd HH:mm", null, System.Globalization.DateTimeStyles.None, out DateTime result))
+        {
+            return result;
+        }
+
+        return null;
+    }
+}

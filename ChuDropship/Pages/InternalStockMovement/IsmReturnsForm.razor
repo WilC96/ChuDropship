@@ -1,0 +1,868 @@
+@page "/ISM/Returns/Form"
+@page "/ISM/Returns/Form/{id:int}"
+
+@using ChuDropship.Direct.BL;
+@using ChuDropship.Extensions.Services
+@using ChuDropship.GoodsIn.BL;
+@using ChuDropship.GoodsIn.Entities;
+@using ChuDropship.GoodsIn.Entities.Deliveries;
+@using ChuDropship.GoodsIn.UX.Components;
+@using ChuDropship.ISM.BL.Services;
+@using ChuDropship.ISM.UX.Components;
+@using System.Security.Claims;
+@using ChuDropship.GoodsIn.UX.Components.Deliveries
+@using ChuDropship.GoodsIn.UX.Components.Deliveries.DespatchLines
+@using ChuDropship.ISM.UX.Components.Generic
+@using ChuDropship.Pages.InternalStockMovement.IsmComponents
+@using System.Text.Json
+@using System.Text.Json.Serialization
+@using System.Text
+@using ChuDropship.Pages.InternalStockMovement.IsmReturnsComponents
+@using ChuDropship.Pages.InternalStockMovement.IsmReturnsComponents.Validators
+@using ChuDropship.SqlDataAccess.MSBC
+@using ChuDropship.SqlDataAccess.StockAdjustments
+@using global::Shared.Model.DTOs.GoodsIn;
+@using global::Shared.Model.DTOs.ISM
+@using global::Shared.Model.DTOs.NewDirect;
+@using global::Shared.Model.Pages.Returns
+@using global::Shared.Model.SSMS.ISM
+@using global::Shared.Model.SSMS.MSBC
+@using global::Shared.Model.SSMS.StockAdjustments
+@using global::Shared.Model.Scanner
+@using global::Shared.StateContainers.Documentation;
+@using global::Shared.StateContainers.UserInfo;
+
+@inherits BaseCompClass
+
+<head>
+    <link href="css/components/internal.Stock.Movement.css" rel="stylesheet" />
+</head>
+
+<div class="page">
+    <main>
+        <div class="row">
+            <div class="col-auto">
+                <MudText Typo="Typo.h4" Style="white-space:nowrap;padding-bottom:5px">
+                    @($"RETURNS{Id.ToString()?.PadLeft(7, '0')} Form")
+                </MudText>
+            </div>
+            <div class="col-auto">
+                <div class="row">
+                    <div class="col-auto">
+                        <div class="breadcrumb">
+                            <IsmReturnsBreadcrumbs></IsmReturnsBreadcrumbs>
+                        </div>
+                    </div>
+                    <div class="delivery-back col-auto" style="padding-top:10px">
+                        <a href="ISM/Returns/Home" style="padding: 0; border: none; background: none; cursor: pointer;">
+                            <MudIcon Icon="@Icons.Material.Filled.ArrowBack" Style="color: black" />
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @if (IsLoading)
+        {
+            <IsmHomeLoader />
+        }
+        else
+        {
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between;">
+                <div style="flex: 1 1 auto;">
+                    <MsbcProductScanner @ref="ReturnsProductScanFormRef" OnMsbcProductFound="OnProductScan"></MsbcProductScanner>
+                </div>
+                <div style="flex: 1 1 auto;">
+                    <CascadingValue Name="ScannerNotification" Value="@ScannerNotifications">
+                        <GenericScanForm OnBarcodeScanned="OnBinCodeScan"></GenericScanForm>
+                    </CascadingValue>
+
+                </div>
+            </div>
+
+            <div style="margin-top:13px;">
+                <MudPaper Elevation="2" Square="true">
+
+                    <MudForm Model="@CurrentReturnsHeader" @ref="@ReturnsHeaderUserInputForm" Validation="UserInputHeaderValidator.ValidateValue">
+                        <div class="px-2" style="display: flex; flex-wrap: wrap; justify-content: space-between;">
+                            <div style="flex: 1 1 auto;">
+                                <MudDatePicker Class="px-2 py-3" Style="padding-top: 14px" @bind-Date="CurrentReturnsHeader.PostingDate"
+                                               For="@(() => CurrentReturnsHeader.PostingDate)"
+                                               AnchorOrigin="Origin.TopCenter"
+                                               TransformOrigin="Origin.BottomCenter"
+                                               Label="Posting Date"
+                                               MaxDate="DateTime.Today" />
+                            </div>
+                            <div style="flex: 1 1 auto;">
+                                <MudTextField Class="px-2 py-3"
+                                              Value="@UserReturnsHeaderDesc"
+                                              ValueChanged="@((string e) => OnUserHeaderDescChangedAsync(e))"
+                                              Label="Description"
+                                              MaxLength="150"
+                                              Variant="Variant.Outlined"
+                                              Disabled="@IsLoading"
+                                              Required="true" />
+                            </div>
+
+                            <div style="flex: 1 1 auto;">
+                                <MudTextField Class="px-2 py-3"
+                                              Value="@UserReturnsHeaderRef"
+                                              ValueChanged="@((string e) => OnUserHeaderRefChangedAsync(e))"
+                                              Label="Reference"
+                                              MaxLength="150"
+                                              Variant="Variant.Outlined"
+                                              Disabled="@IsLoading"
+                                              Required="true" />
+                            </div>
+
+                            <div class="pl-2 pr-4 pt-1" style="align-self: center">
+                                <MudCheckBox Value="CurrentReturnsHeader.IsTest" T="bool" Label="Is Test" Color="Color.Error" ValueChanged="@(x => IsTestUpdateAsync(x))"></MudCheckBox>
+                            </div>
+
+                        </div>
+                    </MudForm>
+
+                    <div class="my-4">
+                        @foreach (ReturnsLine line in ReturnsLines.AsEnumerable().Reverse())
+                        {
+                            @if (!string.IsNullOrWhiteSpace(line.ProductDescription))
+                            {
+                                <div class="px-5" style="font-size: small;">
+                                    @line.ProductDescription
+                                </div>
+                            }
+
+                            <MudForm Model="@line" Validation="UserInputLineValidator.ValidateValue">
+                                <div class="px-2 mt-0 mb-2" style="display: flex; flex-wrap: nowrap; justify-content: space-between;">
+                                    <div style="flex: 2 1 auto;">
+                                        <MudTextField @key="line.Sku" Class="px-2 py-1"
+                                                      For="@(() => line.Sku)"
+                                                      Value="@line.Sku"
+                                                      ValueChanged="@((string? newSku) => OnSkuChangedAsync(line, newSku))"
+                                                      Immediate="false"
+                                                      Label="SKU"
+                                                      Variant="Variant.Outlined"
+                                                      Disabled="@IsLoading"
+                                                      Margin="Margin.Dense"
+                                                      Required="true" />
+                                    </div>
+
+                                    <!-- Quantity Numeric Field -->
+                                    <div style="flex: 1 1 auto;">
+                                        <MudNumericField @key="line.Qty" Class="px-2 py-1"
+                                                         For="@(() => line.Qty)"
+                                                         Value="@line.Qty"
+                                                         ValueChanged="@((int? newValue) => OnQtyChangedAsync(line, newValue))"
+                                                         Immediate="false"
+                                                         Label="Quantity"
+                                                         Variant="Variant.Outlined"
+                                                         Disabled="@IsLoading"
+                                                         Min="0"
+                                                         Max="99"
+                                                         Margin="Margin.Dense"
+                                                         Required="true" />
+                                    </div>
+
+                                    <div style="flex: 2 1 auto;">
+                                        <MudTextField @key="line.LineNote" Class="px-2 py-1"
+                                                      For="@(() => line.LineNote)"
+                                                      Value="@line.LineNote"
+                                                      ValueChanged="@((string? newLineNote) => OnLineNoteChangedAsync(line, newLineNote))"
+                                                      Immediate="false"
+                                                      Label="Line Note"
+                                                      Variant="Variant.Outlined"
+                                                      Disabled="@IsLoading"
+                                                      Margin="Margin.Dense"
+                                                      MaxLength="99" />
+                                    </div>
+
+                                    <div class="px-2" style="padding-top: 10px;">
+                                        <MudIconButton Class="px-2"
+                                                       Style="padding-top: 11px; padding-bottom: 11px"
+                                                       Icon="@Icons.Material.Filled.Delete"
+                                                       OnClick="() => DeleteFromListAsync(line)"
+                                                       Variant="Variant.Outlined"
+                                                       Disabled="@IsLoading"
+                                                       Color="Color.Error"
+                                                       Size="Size.Small" />
+                                    </div>
+                                </div>
+                            </MudForm>
+                        }
+
+                        <div class="mt-2 pb-3" style="display: flex; justify-content: center;">
+                            <MudButton Variant="Variant.Filled"
+                                       Disabled="@IsLoading"
+                                       Style="border-radius: 0px;"
+                                       Size="Size.Medium"
+                                       Color="Color.Info"
+                                       OnClick="AddNewLine">Add Line</MudButton>
+                        </div>
+
+                        <div class="px-2 py-3 mt-0" style="display: flex; flex-wrap: nowrap; justify-content: space-between; width: 100%;">
+                            <div style="flex: 1; padding: 0 10px; margin-top: 6px;">
+                                <select style="padding: 8px; border: 1px solid #ccc; border-radius: 4px; height: 56px; width: 100%; font-size: 16px; line-height: 24px; vertical-align: middle;"
+                                        value="@ReturnsHeaderBinCode"
+                                        @onchange="HandleReturnsBinCodeChangeAsync">
+                                    <option value="" disabled hidden>Bin Code</option>
+                                    @foreach (string binCode in BinCodeSelection)
+                                    {
+                                        <option value="@binCode">@binCode</option>
+                                    }
+                                </select>
+                            </div>
+
+                            <div style="flex: 1; display: flex; justify-content: center; padding: 0 10px; margin-top: 6px;">
+                                <MudButton Disabled="@(IsLoading || SubmitIsLoading)"
+                                           Style="border-radius: 0px; height: 56px; width: 100%;"
+                                           Size="Size.Large"
+                                           OnClick="SubmitReturnsAsync"
+                                           Variant="Variant.Filled"
+                                           StartIcon="@Icons.Material.Filled.Check" Color="Color.Success">Submit Return</MudButton>
+                            </div>
+                        </div>
+                    </div>
+                </MudPaper>
+            </div>
+        }
+    </main>
+</div>
+
+
+@code {
+    [Parameter]
+    public int? Id { get; set; } = null;
+
+    [Inject]
+    public ISnackbar _snackbar { get; set; } = default!;
+
+    [Inject]
+    public NavigationManager _navigationManager { get; set; } = default!;
+
+    [Inject]
+    private DocumentationState _documentationState { get; set; } = default!;
+
+    [Inject]
+    private UserInfoStateService _userInfoService { get; set; } = default!;
+
+    [Inject]
+    private IIsmFactoryService _ismFactoryService { get; set; } = default!;
+
+    [Inject]
+    public IGoodsInProduct _product { get; set; } = default!;
+
+    [Inject]
+    private IReadOnlyStockAdjustmentsRepo _readOnlyReturnsRepo { get; set; } = default!;
+
+    [Inject]
+    private IWriteOnlyStockAdjustmentsRepo _writeOnlyReturnsRepo { get; set; } = default!;
+
+    [Inject]
+    private IMsbcViewService _msbcViewService { get; set; } = default!;
+
+    [Inject]
+    private IStockAdjustmentQueries _stockAdjustmentQueryService { get; set; } = default!;
+
+    private const string LocationCodeForUpsert = "KILNFARM";
+
+    private MsbcProductScanner? ReturnsProductScanFormRef;
+
+    protected MudForm ReturnsHeaderUserInputForm = default!;
+    private ReturnsHeader CurrentReturnsHeader { get; set; } = default!;
+    protected ReturnsHeaderUserInputValidator UserInputHeaderValidator = new();
+
+    private bool IsLoading { get; set; } = true;
+    private bool SubmitIsLoading { get; set; } = false;
+
+    private List<ReturnsLine> ReturnsLines { get; set; } = new();
+    protected ReturnsLineUserInputValidator UserInputLineValidator = new();
+
+    protected ScannerNotificationPlaceholder ScannerNotifications = default!;
+
+    protected List<string> BinCodeSelection = new();
+
+    private string? _userReturnsHeaderDesc;
+
+    private string UserReturnsHeaderDesc
+    {
+        get => _userReturnsHeaderDesc ?? string.Empty;
+        set
+        {
+            if (_userReturnsHeaderDesc != value)
+            {
+                _userReturnsHeaderDesc = value;
+            }
+        }
+    }
+
+    private string? _userReturnsHeaderRef;
+
+    private string UserReturnsHeaderRef
+    {
+        get => _userReturnsHeaderRef ?? string.Empty;
+        set
+        {
+            if (_userReturnsHeaderRef != value)
+            {
+                _userReturnsHeaderRef = value;
+            }
+        }
+    }
+
+    private string? _returnsHeaderBinCode;
+
+    private string ReturnsHeaderBinCode
+    {
+        get => _returnsHeaderBinCode ?? string.Empty;
+        set
+        {
+            if (_returnsHeaderBinCode != value)
+            {
+                _returnsHeaderBinCode = value;
+            }
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        //_documentationState.SetDocumentationUrlDeliveryChecker(); set to ism documentation
+
+        ScannerNotifications = new ScannerNotificationPlaceholder(
+            "Click into the Bin Code Scanner",
+            "Scan Bin Code for all lines in this Return",
+            "Scan your Bin Code Barcode",
+            "Bin Code Scanner Input - Click here to Scan Bin Code!",
+            ReturnsHeaderBinCode,
+            true);
+
+        for (int i = 1; i <= 9; i++)
+        {
+            string formattedNumber = i.ToString("D2");
+            BinCodeSelection.Add($"RETURN{formattedNumber}");
+        }
+
+        try
+        {
+            var selectedReturnsFormAsync = await _readOnlyReturnsRepo.SelectStockAdjustmentsHeadersListAsync(_cts.Token, id: Id);
+
+            if (selectedReturnsFormAsync?.Any() ?? false)
+            {
+                var stockAdjustmentHeaderResponse = selectedReturnsFormAsync.FirstOrDefault();
+                var returnsLines = await _readOnlyReturnsRepo.SelectStockAdjustmentsLinesListAsync(_cts.Token, headerId: stockAdjustmentHeaderResponse!.Id);
+
+                CurrentReturnsHeader = _ismFactoryService.MapStockAdjustmentHeaderDtoToReturnHeaderModel(stockAdjustmentHeaderResponse, returnsLines?.Count ?? 0);
+
+                // set default date
+                if (CurrentReturnsHeader.PostingDate is null)
+                {
+                    var upsertResponse = await _writeOnlyReturnsRepo.UpsertStockAdjustmentsHeaderAsync(_cts.Token, CurrentReturnsHeader.Id, postingDate: DateTime.Now.Date);
+
+                    if (upsertResponse is not null)
+                    {
+                        CurrentReturnsHeader.PostingDate = upsertResponse.PostingDate;
+                    }
+                }
+
+                if (returnsLines?.Any() ?? false)
+                {
+                    foreach (StockAdjustmentLineDto returnsLineAsStockAdjModel in returnsLines)
+                    {
+                        ReturnsLines.Add(_ismFactoryService.MapStockAdjustmentLineDtoToReturnLinesModel(returnsLineAsStockAdjModel));
+                    }
+
+                    var linesInfo = await _msbcViewService.GetMsbcItemBarcodesBySkusAsync(returnsLines
+                        .Where(r => !string.IsNullOrEmpty(r.SKU))
+                        .Select(r => r.SKU!).ToList(), _cts.Token);
+
+                    if (linesInfo?.Any() ?? false)
+                    {
+                        ReturnsLines = ReturnsLines.Select(line =>
+                        {
+                            var matchingInfo = linesInfo.FirstOrDefault(info => info.SKU == line.Sku);
+                            if (!string.IsNullOrEmpty(matchingInfo?.Description))
+                            {
+                                line.ProductDescription = matchingInfo.Description;
+                            }
+                            return line;
+                        }).ToList();
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(CurrentReturnsHeader.Description))
+                {
+                    UserReturnsHeaderDesc = CurrentReturnsHeader.Description;
+                }
+
+                if (!string.IsNullOrEmpty(CurrentReturnsHeader.Reference))
+                {
+                    UserReturnsHeaderRef = CurrentReturnsHeader.Reference;
+                }
+
+                var existingBinCode = returnsLines?.FirstOrDefault(l => !string.IsNullOrEmpty(l.BinCode));
+                if (existingBinCode is not null)
+                {
+                    ReturnsHeaderBinCode = existingBinCode.BinCode!;
+                }
+            }
+            else
+            {
+                _snackbar.Add("Oops, something went wrong. Please try again.", Severity.Warning);
+                await Task.Delay(1000);
+
+                _navigationManager.NavigateTo("ISM/Returns/Home");
+            }
+
+            if (CurrentReturnsHeader is null)
+            {
+                Log.Error($"Returns page {nameof(OnInitializedAsync)} Error. Header returned rull?!");
+                _snackbar.Add("Could not fetch Returns Header details - Please try again.", Severity.Warning);
+
+                _navigationManager.NavigateTo("ISM/Returns/Home");
+            }
+        }
+        catch (OperationCanceledException ex)
+        {
+            Log.Error($"Returns form page {OnInitializedAsync} Errored. {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Returns form page {OnInitializedAsync} Errored. {ex.Message}");
+        }
+
+        IsLoading = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    protected async Task HandleReturnsBinCodeChangeAsync(ChangeEventArgs e)
+    {
+        if (e.Value is string selectedValue && !string.IsNullOrEmpty(selectedValue))
+        {
+            ReturnsHeaderBinCode = selectedValue;
+            await OnBinCodeScan(selectedValue, focusProductScan: false);
+        }
+    }
+
+    public async Task OnBinCodeScan(string? result) => await OnBinCodeScan(result, focusProductScan: true);
+
+    public async Task OnBinCodeScan(string? result, bool focusProductScan)
+    {
+        if (string.IsNullOrEmpty(result))
+        {
+            return;
+        }
+
+        if (BinCodeSelection.Contains(result))
+        {
+            ReturnsHeaderBinCode = result;
+
+            var validLines = ReturnsLines.Where(l => l.Id.HasValue);
+
+            await Task.Run(() =>
+            {
+                return Task.WhenAll(validLines.Select(line =>
+                    _writeOnlyReturnsRepo.UpsertStockAdjustmentsLineAsync(_cts.Token, line.Id, binCode: result)));
+            });
+
+            if (ReturnsProductScanFormRef is not null && focusProductScan)
+            {
+                Log.Information("IsmReturnsFormOnBinCodeScan FocusAsync");
+                await ReturnsProductScanFormRef.ScannerFocusAsync();
+            }
+        }
+        else
+        {
+            _snackbar.Add("Invalid Bin Code. Please scan again or input manually", Severity.Warning);
+        }
+    }
+
+    private async Task SubmitReturnsAsync()
+    {
+        var invalidLines = ReturnsLines.Any(l =>
+            string.IsNullOrEmpty(l.Sku) ||
+            !l.Qty.HasValue);
+
+        if (string.IsNullOrEmpty(UserReturnsHeaderDesc))
+        {
+            _snackbar.Add("Please add a description for the Return first!", Severity.Warning);
+            return;
+        }
+        else if (string.IsNullOrEmpty(ReturnsHeaderBinCode))
+        {
+            _snackbar.Add("Please scan or input a Bin Code first!", Severity.Warning);
+            return;
+        }
+        else if (invalidLines)
+        {
+            _snackbar.Add("Some lines missing SKU or QTY, please check before submitting", Severity.Warning);
+            return;
+        }
+
+        SubmitIsLoading = true;
+
+        var allLinesToValidate = await _readOnlyReturnsRepo.SelectStockAdjustmentsLinesListAsync(_cts.Token, headerId: Id) ?? new();
+
+        if (!allLinesToValidate.Any())
+        {
+            SubmitIsLoading = false;
+            _snackbar.Add("Please add some lines to this Return", Severity.Warning);
+            return;
+        }
+
+        var linesWithMissingBinCode = allLinesToValidate.Where(l => string.IsNullOrWhiteSpace(l.BinCode)).ToList();
+
+        if (linesWithMissingBinCode?.Any() ?? false)
+        {
+            Log.Information($"Found lines without bin code {linesWithMissingBinCode.Count}. HeaderId: {CurrentReturnsHeader!.Id}");
+
+            if (!string.IsNullOrWhiteSpace(ReturnsHeaderBinCode))
+            {
+                foreach (var lineToUpdate in linesWithMissingBinCode)
+                {
+                    var upsertResponse = await _writeOnlyReturnsRepo.UpsertStockAdjustmentsLineAsync(_cts.Token, lineToUpdate.Id, binCode: ReturnsHeaderBinCode);
+
+                    if (upsertResponse is null)
+                    {
+                        Log.Error($"LineId: {lineToUpdate.Id} failed to update.");
+                        _snackbar.Add("Oops - Something went wrong. Return not submitted", Severity.Error);
+
+                        return;
+                    }
+                }
+            }
+            else
+            {
+                SubmitIsLoading = false;
+                _snackbar.Add("Please set Bin Code", Severity.Warning);
+                return;
+            }
+        }
+
+        Log.Information($"About to submit returns. Id: {CurrentReturnsHeader!.Id}, lines: {ReturnsLines.Count}");
+
+        StockAdjustmentHeaderDto? submitResponse = null;
+
+        if (Id.HasValue)
+        {
+            submitResponse = await _writeOnlyReturnsRepo.UpsertStockAdjustmentsHeaderAsync(
+            _cts.Token,
+            Id,
+            postingDate: CurrentReturnsHeader.PostingDate,
+            description: UserReturnsHeaderDesc,
+            reference: UserReturnsHeaderRef,
+            statusId: StockAdjustmentsStatus.Submitted,
+            typeId: StockAdjustmentsType.Returns,
+            isTest: CurrentReturnsHeader.IsTest,
+            createdBy: _userInfoService.IsBranch ? $"{_userInfoService.BranchName}({_userInfoService.BranchCode})" : $"{_userInfoService.UserName}");
+        }
+        else
+        {
+            _snackbar.Add("Not submitted. Could not get valid Id. Contact support.", Severity.Error);
+        }
+
+        if (submitResponse is null)
+        {
+            Log.Error($"{nameof(SubmitReturnsAsync)} did not submit. Id: {CurrentReturnsHeader!.Id}");
+            _snackbar.Add("Oops - something went wrong! Nothing submitted. Please try again", Severity.Error);
+        }
+        else
+        {
+            Log.Information($"{nameof(SubmitReturnsAsync)} submitted. Response Id: {submitResponse?.Id}");
+
+            if (Id.HasValue)
+            {
+                await _stockAdjustmentQueryService.UpsertCreatePutawayAsync((int)Id.Value, true, _cts.Token);
+            }
+        }
+
+        SubmitIsLoading = false;
+
+        _navigationManager.NavigateTo("ISM/Returns/Home");
+    }
+
+    #region Callbacks
+
+    public async Task OnProductScan(MsbcItemBarcodesDto? product)
+    {
+        if (string.IsNullOrEmpty(product?.SKU))
+        {
+            return;
+        }
+
+        var existingProductInList = ReturnsLines.FirstOrDefault(p => string.IsNullOrEmpty(product?.SKU) ||
+            (p.Sku?.Contains(product.SKU!) ?? false));
+
+        if (existingProductInList is not null)
+        {
+            existingProductInList.Qty += 1;
+            // Upsert
+            var upsertLineResponse = await _writeOnlyReturnsRepo.UpsertStockAdjustmentsLineAsync(
+                _cts.Token,
+                id: (int)existingProductInList.Id!,
+                qty: existingProductInList.Qty,
+                createdBy: _userInfoService.IsBranch ? $"{_userInfoService.BranchName}({_userInfoService.BranchCode})" : $"{_userInfoService.UserName}"
+            );
+        }
+        else
+        {
+            // Create
+            var createdLineResponse = await _writeOnlyReturnsRepo.UpsertStockAdjustmentsLineAsync(
+                _cts.Token,
+                headerId: CurrentReturnsHeader!.Id,
+                qty: 1,
+                sku: product.SKU,
+                locationCode: LocationCodeForUpsert,
+                binCode: ReturnsHeaderBinCode,
+                lineNote: "",
+                createdBy: "Returns"
+            );
+
+            // Get info
+            var itemInfo = await _msbcViewService.GetMsbcItemBarcodesBySkusAsync(new() { product.SKU }, _cts.Token);
+
+            ReturnsLine? returnsLine = null; //_ismFactoryService.MapProductsDtoToReturnLinesModel(product);
+            returnsLine.Qty = 1;
+            returnsLine.Id = createdLineResponse!.Id;
+            returnsLine.ProductDescription = itemInfo?.FirstOrDefault()?.Description;
+
+            if (!string.IsNullOrEmpty(ReturnsHeaderBinCode))
+            {
+                returnsLine.BinCode = ReturnsHeaderBinCode;
+            }
+
+            ReturnsLines.Add(returnsLine);
+        }
+
+        if (ReturnsProductScanFormRef is not null)
+        {
+            Log.Information("IsmReturnsFormOnProductScan FocusAsync");
+            await ReturnsProductScanFormRef.ScannerFocusAsync();
+        }
+    }
+
+    private async Task OnUserHeaderDescChangedAsync(string newValue)
+    {
+        UserReturnsHeaderDesc = newValue;
+
+        var upsertResponse = await _writeOnlyReturnsRepo.UpsertStockAdjustmentsHeaderAsync(
+            _cts.Token,
+            CurrentReturnsHeader!.Id,
+            description: UserReturnsHeaderDesc);
+
+        if (upsertResponse is not null)
+        {
+            CurrentReturnsHeader = _ismFactoryService.MapStockAdjustmentHeaderDtoToReturnHeaderModel(upsertResponse, null);
+        }
+    }
+
+    private async Task OnUserHeaderRefChangedAsync(string newValue)
+    {
+        UserReturnsHeaderRef = newValue;
+
+        var upsertResponse = await _writeOnlyReturnsRepo.UpsertStockAdjustmentsHeaderAsync(
+            _cts.Token,
+            CurrentReturnsHeader!.Id,
+            reference: UserReturnsHeaderRef);
+
+        if (upsertResponse is not null)
+        {
+            CurrentReturnsHeader = _ismFactoryService.MapStockAdjustmentHeaderDtoToReturnHeaderModel(upsertResponse, null);
+        }
+    }
+
+    private async Task IsTestUpdateAsync(bool isChecked)
+    {
+        CurrentReturnsHeader.IsTest = isChecked;
+
+        var upsertResponse = await _writeOnlyReturnsRepo.UpsertStockAdjustmentsHeaderAsync(
+            _cts.Token,
+            CurrentReturnsHeader!.Id,
+            isTest: isChecked);
+
+        if (upsertResponse is not null)
+        {
+            CurrentReturnsHeader = _ismFactoryService.MapStockAdjustmentHeaderDtoToReturnHeaderModel(upsertResponse, null);
+        }
+    }
+
+    #endregion
+
+    #region Line Events
+
+    protected void AddNewLine()
+    {
+        ReturnsLines.Add(new ReturnsLine());
+    }
+
+    private async Task DeleteFromListAsync(ReturnsLine line)
+    {
+        if (!line.Id.HasValue)
+        {
+            ReturnsLines.Remove(line);
+            _snackbar.Add("Returns line successfully deleted", Severity.Success);
+            return;
+        }
+
+        var deleteResponse = await _writeOnlyReturnsRepo.DeleteStockAdjustmentsLineAsync(_cts.Token, line.Id!);
+
+        if (deleteResponse)
+        {
+            ReturnsLines.Remove(line);
+            _snackbar.Add("Returns line successfully deleted", Severity.Success);
+        }
+        else
+        {
+            _snackbar.Add("Oops - something went wrong! Nothing deleted", Severity.Error);
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task OnSkuChangedAsync(ReturnsLine returnsLine, string? newSku)
+    {
+        returnsLine.ProductDescription = null;
+        returnsLine.Sku = newSku;
+
+        StockAdjustmentLineDto? upsertResponse = null;
+
+        if (!returnsLine.Id.HasValue && returnsLine.Qty.HasValue && IsValidSku(returnsLine.Sku))
+        {
+            upsertResponse = await _writeOnlyReturnsRepo.UpsertStockAdjustmentsLineAsync(
+                _cts.Token,
+                headerId: CurrentReturnsHeader.Id,
+                qty: returnsLine.Qty,
+                sku: newSku,
+                locationCode: LocationCodeForUpsert,
+                lineNote: returnsLine.LineNote,
+                createdBy: "KILNFARM");
+        }
+        else if (returnsLine.Id.HasValue)
+        {
+            upsertResponse = await _writeOnlyReturnsRepo.UpsertStockAdjustmentsLineAsync(
+                _cts.Token,
+                id: (int)returnsLine.Id!,
+                sku: newSku,
+                createdBy: "KILNFARM");
+        }
+        else
+        {
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        if (upsertResponse is not null)
+        {
+            returnsLine.Id = upsertResponse.Id;
+        }
+        else
+        {
+            _snackbar.Add("Oops - Failed to update line - It has been removed", Severity.Error);
+            await HandleLineOperationErrorsAsync(returnsLine);
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task OnQtyChangedAsync(ReturnsLine returnsLine, int? newQty)
+    {
+        if (newQty < 1)
+        {
+            ReturnsLines.Remove(returnsLine);
+
+            if (returnsLine.Id.HasValue)
+            {
+                _ = await _writeOnlyReturnsRepo.DeleteStockAdjustmentsLineAsync(_cts.Token, returnsLine.Id!);
+
+                await InvokeAsync(StateHasChanged);
+            }
+
+            return;
+        }
+
+        returnsLine.Qty = newQty;
+
+        StockAdjustmentLineDto? upsertResponse = null;
+
+        if (!returnsLine.Id.HasValue && returnsLine.Qty.HasValue && IsValidSku(returnsLine.Sku)) // create new
+        {
+            upsertResponse = await _writeOnlyReturnsRepo.UpsertStockAdjustmentsLineAsync(
+                _cts.Token,
+                headerId: CurrentReturnsHeader.Id,
+                qty: newQty,
+                sku: returnsLine.Sku,
+                locationCode: LocationCodeForUpsert,
+                lineNote: returnsLine.LineNote,
+                createdBy: "KILNFARM");
+        }
+        else if (returnsLine.Id.HasValue) // upsert
+        {
+            upsertResponse = await _writeOnlyReturnsRepo.UpsertStockAdjustmentsLineAsync(
+                _cts.Token,
+                id: (int)returnsLine.Id!,
+                qty: newQty,
+                createdBy: "KILNFARM");
+        }
+        else
+        {
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        if (upsertResponse is not null)
+        {
+            returnsLine.Id = upsertResponse.Id;
+        }
+        else
+        {
+            _snackbar.Add("Oops - Failed to update line - It has been removed", Severity.Error);
+            await HandleLineOperationErrorsAsync(returnsLine);
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task OnLineNoteChangedAsync(ReturnsLine returnsLine, string? newLineNote)
+    {
+        returnsLine.LineNote = newLineNote;
+
+        if (!returnsLine.Id.HasValue)
+        {
+            return;
+        }
+
+        var upsertResponse = await _writeOnlyReturnsRepo.UpsertStockAdjustmentsLineAsync(
+                _cts.Token,
+                id: (int)returnsLine.Id!,
+                lineNote: newLineNote,
+                createdBy: "KILNFARM");
+
+        if (upsertResponse is null)
+        {
+            _snackbar.Add("Oops - Failed to update line - It has been removed", Severity.Error);
+            await HandleLineOperationErrorsAsync(returnsLine);
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task HandleLineOperationErrorsAsync(ReturnsLine returnsLine)
+    {
+        if (returnsLine.Id.HasValue)
+        {
+            _ = await _writeOnlyReturnsRepo.DeleteStockAdjustmentsLineAsync(_cts.Token, returnsLine.Id);
+        }
+
+        if (ReturnsLines.Contains(returnsLine))
+        {
+            ReturnsLines.Remove(returnsLine);
+        }
+    }
+
+    private bool IsValidSku(string? sku)
+    {
+        return !string.IsNullOrEmpty(sku) &&
+        sku.Length == 11 &&
+        sku.StartsWith('0');
+    }
+
+    #endregion
+}

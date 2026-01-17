@@ -1,0 +1,83 @@
+@page "/Opening-times/Home"
+
+@using ChuDropship.OpeningTimes.UX.Components
+@using global::Shared.StateContainers.Documentation;
+@using global::Shared.StateContainers.OpeningTimes;
+
+@inject BrowserDimensionState browserDimensionState
+
+<head>
+    <link href="css/components/opening.Times.css" rel="stylesheet" />
+</head>
+
+<div class="page">
+    <main>
+        <div class="row">
+            <div class="col-4">
+                <MudText Typo="Typo.h4" Style="white-space:nowrap;padding-bottom:5px">
+                    Store Opening Times
+                </MudText>
+            </div>
+        </div>
+        <div style="padding-top: 3px;">
+            <LocationOpeningTimes Height="@Height"
+                                  Width="@Width"
+                                  ChangesMadeCallbackToIndex="@((changed)=> HandleChangesMadeFromIndexCallback(changed))"
+                                  LoadingCallback="@((loading)=> HandleLoadingCallback(loading))">
+            </LocationOpeningTimes>
+        </div>
+    </main>
+</div>
+
+@code {
+    [Inject]
+    private DocumentationState _documentationState { get; set; } = default!;
+
+    public int Height { get; set; }
+    public int Width { get; set; }
+
+    public bool ChangesMade;
+    public bool LocationOpeningTimesLoading;
+
+    public string SessionGuid { get; set; } = default!;
+
+    protected override Task OnInitializedAsync()
+    {
+        _documentationState.ClearDocumentationUrl();
+
+        browserDimensionState.OnBrowserDimensionChange += StateHasChanged;
+
+        StateHasChanged();
+        return base.OnInitializedAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await GetBrowserDimensions();
+    }
+
+    private void HandleChangesMadeFromIndexCallback(bool changed)
+    {
+        ChangesMade = changed;
+        StateHasChanged();
+    }
+
+    // Not currently used
+    private void HandleLoadingCallback(bool loading)
+    {
+        LocationOpeningTimesLoading = loading;
+        StateHasChanged();
+    }
+
+    private async Task GetBrowserDimensions()
+    {
+        await browserDimensionState.SetBrowserDimensions();
+        Height = browserDimensionState.BrowserDimension!.Height;
+        Width = browserDimensionState.BrowserDimension!.Width;
+    }
+
+    public void Dispose()
+    {
+        browserDimensionState.OnBrowserDimensionChange -= StateHasChanged;
+    }
+}

@@ -1,0 +1,651 @@
+@page "/Stock-enquiry/Home"
+
+@using ChuDropship.Client.Api
+@using ChuDropship.Client.Api.CygnusApi
+@using ChuDropship.SqlDataAccess.MSBC
+@using global::Shared.Model.DTOs.StockEnquiry;
+@using global::Shared.Model.GraphQL;
+@using global::Shared.Model.InternalApi.Cygnus;
+@using global::Shared.Model.SSMS.StockEnquiry;
+@using global::Shared.Model.StoreCodes;
+@using global::Shared.StateContainers.Documentation;
+@using System;
+@using System.ComponentModel.DataAnnotations;
+@using System.Text.Json;
+@using System.Web;
+@using System.Text.RegularExpressions;
+@using Microsoft.AspNetCore.WebUtilities;
+@using ChuDropship.StockEnquiry.BL;
+@using ChuDropship.Client.BigCommerce.GraphQL;
+@using ChuDropship.OpeningTimes.BL.Helpers;
+@using ChuDropship.SqlDataAccess;
+@using global::Shared.StateContainers.UserInfo;
+
+<head>
+    <link href="css/components/stock.Enquiry.css" rel="stylesheet" />
+</head>
+
+<div class="page">
+    <main>
+        <div class="row">
+            <div class="col-auto">
+                <MudText Typo="Typo.h4" Style="white-space:nowrap;padding-bottom:5px">
+                    Stock Enquiry
+                </MudText>
+            </div>
+            <div class="px-1 col-auto">
+                <div class="pt-1">
+                    <AuthorizeView Policy="IsSystemsUser">
+                        <NavLink href="Stock-enquiry/Admin" Class="btn btn-danger">Admin</NavLink>
+                    </AuthorizeView>
+                </div>
+            </div>
+            <div class="px-1 col-auto">
+                <EditForm Model="@StockQuerySearchModel" OnValidSubmit="QueryStockBySearch">
+                    <div style="display: flex; align-items: flex-start; max-height: 45px!important">
+                        <div style="width: 100%;">
+                            <MudTextField @bind-Value="StockQuerySearchModel.StockSearchQuery"
+                                          MaxLength="30"
+                                          Class="stock-enquiry-stock-search"
+                                          Margin="Margin.Dense"
+                                          Disabled="IsDisabled"
+                                          Error="@IsErrorState"
+                                          ErrorText="The Search field is required"
+                                          Label="Search Stock"
+                                          Variant="Variant.Outlined"
+                                          Adornment="Adornment.End"
+                                          AdornmentIcon="@Icons.Material.Filled.Search"
+                                          @ref="UserSearchRef" />
+                        </div>
+                        <div style="margin-left: 10px; margin-top: 2px; align-self: flex-start;">
+                            <div style="height: 100%;">
+                                <MudButton Class="rounded-0" Size="Size.Large" ButtonType="ButtonType.Submit"
+                                           Variant="Variant.Outlined" Color="Color.Dark"
+                                           Style="height: 100%;">Search</MudButton>
+                            </div>
+                        </div>
+                        <div style="margin-left: 10px; margin-top: 2px; align-self: flex-start;">
+                            <div style="height: 100%;">
+                                <MudButton Class="rounded-0" Size="Size.Large" OnClick="NavigateToDirects"
+                                           Variant="Variant.Outlined" Color="Color.Dark"
+                                           Style="height: 100%;">Direct</MudButton>
+                            </div>
+                        </div>
+                    </div>
+                </EditForm>
+            </div>
+            @if (!IdleNotSearchedState && !FetchingData && SearchedProducts.Any())
+            {
+                <div class="col-auto table-nav-buttons">
+                    <MudButtonGroup Style="padding-top: 2px" Size="Size.Large" DropShadow="false" Variant="Variant.Text">
+                        <MudIconButton OnClick="ScrollTop" Icon="@Icons.Material.Filled.VerticalAlignTop" Size="Size.Large"></MudIconButton>
+                        <MudIconButton OnClick="ScrollUp" Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Large"></MudIconButton>
+                        <MudIconButton OnClick="ScrollDown" Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Large"></MudIconButton>
+                        <MudIconButton OnClick="ScrollBottom" Icon="@Icons.Material.Filled.VerticalAlignBottom" Size="Size.Large"></MudIconButton>
+                    </MudButtonGroup>
+                </div>
+            }
+        </div>
+
+        <div style="margin-top:13px;">
+            <div>
+                @if (IdleNotSearchedState && !FetchingData) // idle page
+                {
+
+                }
+                else if (!IdleNotSearchedState && FetchingData) // loading data
+                {
+                    <div>
+                        <MudProgressLinear Color="Color.Dark" Indeterminate="true" Class="my-7" />
+                    </div>
+                }
+                else if (!IdleNotSearchedState && !FetchingData && SearchedProducts.Any()) // display healthy results
+                {
+                    <div style="border-top: 2px solid rgb(26, 25, 21)">
+                        <MudTable Items="@SearchedProducts" Dense="true"
+                                  Square="true"
+                                  FixedHeader="true"
+                                  Height="calc(100vh - 205px)"
+                                  Bordered="true"
+                                  Hover="true"
+                                  ReadOnly="true"
+                                  SortLabel="Sort By"
+                                  Striped="true"
+                                  Filter="new Func<StockEnquiryProductSearchDto,bool>(FilterFunc)"
+                                  OnRowClick="RowClickEvent"
+                                  T="StockEnquiryProductSearchDto">
+                            <ToolBarContent>
+                                <MudText Typo="Typo.h6">Search Results for "@SearchResultsDisplay" (@SearchedProducts.Count())</MudText>
+                                <MudSpacer />
+                                <MudTextField @bind-Value="@FilterResultsString"
+                                              Immediate="true"
+                                              Placeholder="Filter Results"
+                                              Adornment="Adornment.Start"
+                                              AdornmentIcon="@Icons.Material.Filled.Search"
+                                              IconSize="Size.Medium"
+                                              Class="mt-0 pt-0"></MudTextField>
+                                <MudSpacer />
+                                <div>
+                                    <MudSwitch @bind-Value="@CheckShowStock" ThumbIcon="@(CheckShowStock==true ? Icons.Material.Filled.Done : Icons.Material.Filled.Close)" ThumbIconColor="@(CheckShowStock==true ? Color.Success : Color.Error)">Show In Stock Only</MudSwitch>
+                                </div>
+                            </ToolBarContent>
+                            <ColGroup>
+                                <col style="width:1px" />
+                                <col style="width:1px" />
+                                <col style="width:1px" />
+                                <col />
+                                @*<col style="width:1px" />*@
+                                <col style="width:1px" />
+                                <col />
+                                <col style="width:1px" />
+                                <col style="width:1px" />
+                                <col style="width:1px" />
+                            </ColGroup>
+                            <HeaderContent>
+                                <MudTh></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortDirectionChanged="YesRowSpans" SortBy="new Func<StockEnquiryProductSearchDto, object>(x=>x.Sku!)">Sku</MudTableSortLabel></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortDirectionChanged="YesRowSpans" SortBy="new Func<StockEnquiryProductSearchDto, object>(x=>x.Barcode!)">Barcode</MudTableSortLabel></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortDirectionChanged="YesRowSpans" SortBy="new Func<StockEnquiryProductSearchDto, object>(x=>x.Name!)">Description</MudTableSortLabel></MudTh>
+                                @*<MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortDirectionChanged="YesRowSpans" SortBy="new Func<StockEnquiryProductSearchDto, object>(x=>x.Name!)">Price</MudTableSortLabel></MudTh>*@
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortDirectionChanged="YesRowSpans" SortBy="new Func<StockEnquiryProductSearchDto, object>(x=>x.Gender!)">Gender</MudTableSortLabel></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortDirectionChanged="YesRowSpans" SortBy="new Func<StockEnquiryProductSearchDto, object>(x=>x.Colour!)">Colour</MudTableSortLabel></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortDirectionChanged="NoRowSpans" SortBy="new Func<StockEnquiryProductSearchDto, object>(x=>x.Size!)">Size</MudTableSortLabel></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortDirectionChanged="NoRowSpans" SortBy="new Func<StockEnquiryProductSearchDto, object>(x=>x.InStock!)">In Stock</MudTableSortLabel></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortDirectionChanged="NoRowSpans" SortBy="new Func<StockEnquiryProductSearchDto, object>(x=>x.Stock!)">Company Stock</MudTableSortLabel></MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                @{
+                                    bool skipImage = false;
+                                    if (EnableRowSpans)
+                                    {
+                                        FilterFuncFirstIteration = true;
+
+                                        if (RowSpan == 1)
+                                        {
+                                            string? image = context.Images?.FirstOrDefault();
+
+                                            if (image is not null && ImageRowSpans!.ContainsKey(image))
+                                            {
+                                                RowSpan = ImageRowSpans[image];
+                                                if (RowSpan > 0)
+                                                {
+                                                    ImageRowSpans.Remove(image);
+                                                    skipImage = true;
+
+                                                    <MudTd Style="padding: 1px; vertical-align: top;" DataLabel="Image" rowspan="@RowSpan" scope="row">
+                                                        <MudImage Style=" position: sticky; top: 42px;" Width="120" Height="120" Src="@image" Elevation="0" Class="rounded ma-1" onerror="this.src='images/default_stock_enquiry_blank2.png'" />
+                                                    </MudTd>
+                                                }
+                                            }
+                                        }
+                                        else
+                                        {
+                                            RowSpan--;
+                                            skipImage = true;
+                                        }
+                                    }
+                                }
+
+                                @if (!skipImage)
+                                {
+                                    <MudTd Style="padding: 1px; vertical-align: top;" DataLabel="Image">
+                                        <MudImage Width="120" Height="120" Src="@context.Images?.FirstOrDefault()" Elevation="0" Class="rounded ma-1" onerror="this.src='images/default_stock_enquiry_blank2.png'" />
+                                    </MudTd>
+                                }
+
+                                <MudTd DataLabel="Sku">
+                                    @(context?.Sku ?? "N/A")
+                                </MudTd>
+                                <MudTd DataLabel="Barcode">
+                                    @(context?.Barcode ?? "N/A")
+                                </MudTd>
+                                <MudTd DataLabel="Name">
+                                    @(context!.Name ?? "N/A")
+                                </MudTd>
+                                <MudTd DataLabel="Gender">
+                                    @(context!.Gender ?? "N/A")
+                                </MudTd>
+                                <MudTd DataLabel="Colour">
+                                    @(context!.Colour ?? "N/A")
+                                </MudTd>
+                                <MudTd DataLabel="Size">
+                                    @(context!.Size ?? "N/A")
+                                </MudTd>
+                                <MudTd DataLabel="In Stock">
+                                    @(context!.InStock.HasValue ? (context.InStock.Value ? "Yes" : "No") : "N/A")
+                                </MudTd>
+                                <MudTd DataLabel="Stock">
+                                    @(context!.Stock ?? 0)
+                                </MudTd>
+                            </RowTemplate>
+                        </MudTable>
+                    </div>
+                }
+                else if (!IdleNotSearchedState && !FetchingData && !SearchedProducts.Any() && ErrorFetchingData) // client request failed
+                {
+                    <div>
+                        <MudText Class="home-button-text" Typo="Typo.subtitle1">Error fetching data</MudText>
+                    </div>
+                }
+                else if (!IdleNotSearchedState && !FetchingData && !SearchedProducts.Any()) // results returned nothing
+                {
+                    <div>
+                        <MudText Class="home-button-text" Typo="Typo.subtitle1">No results from search</MudText>
+                    </div>
+                }
+            </div>
+        </div>
+    </main>
+</div>
+
+@code {
+    [CascadingParameter(Name = "UserIp")]
+    private string? UserIp { get; set; }
+
+    [Inject]
+    private NavigationManager _navigationManager { get; set; } = default!;
+
+    [Inject]
+    private ISnackbar? _snackbar { get; set; }
+
+    [Inject]
+    private IGraphQlClient? _graphQlClient { get; set; }
+
+    [Inject]
+    private IOldStockEnquiryService? _oldStockEnquiryService { get; set; }
+
+    [Inject]
+    private IIntranetSqlDataAccessClient? _intranetSqlDataAccessClient { get; set; }
+
+    [Inject]
+    private IReadOnlyCygnusItemService? _cygnusOpenApiService { get; set; }
+
+    [Inject]
+    private IMsbcViewService _msbcService { get; set; } = default!;
+
+    [Inject]
+    private StockEnquiryProductComparer? _stockEnquiryProductComparer { get; set; }
+
+    [Inject]
+    private IJSRuntime? _js { get; set; }
+
+    [Inject]
+    private DocumentationState _documentationState { get; set; } = default!;
+
+    [Inject]
+    private UserInfoStateService UserInfoService { get; set; } = default!;
+
+    private IEnumerable<StockEnquiryProductSearchDto> SearchedProducts = new List<StockEnquiryProductSearchDto>();
+
+    private StockSearchModelDto StockQuerySearchModel = new();
+    private Dictionary<string, int>? ImageRowSpans { get; set; } = default!;
+    private Dictionary<string, int>? ImageRowSpansOriginal { get; set; } = default!;
+
+    private MudTextField<string> UserSearchRef = default!;
+
+    private readonly CancellationTokenSource _cts = new();
+
+    private string? SearchResultsDisplay { get; set; }
+    private string? ValidatedSearchResult { get; set; }
+    private string FilterResultsString = "";
+
+    private bool IdleNotSearchedState { get; set; } = true;
+    private bool FetchingData { get; set; }
+    private bool ErrorFetchingData { get; set; }
+    private bool IsDisabled { get; set; }
+    private bool CheckShowStock { get; set; }
+    private bool IsDataLoaded { get; set; } = false;
+
+    private bool FullSkuQuery { get; set; }
+    private bool PartialSkuQuery { get; set; }
+
+    private bool IsErrorState { get; set; }
+    private bool CalledFromHome { get; set; }
+    private bool EnableRowSpans { get; set; } = true;
+
+    private bool FilterFuncFirstIteration { get; set; }
+
+    private int RowSpan { get; set; }
+    private List<string> SkuList { get; set; } = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _documentationState.SetDocumentationUrlStockEnquiry();
+
+        var queryString = new Uri(_navigationManager.Uri).Query.TrimStart('?');
+
+        var parsedQueryString = HttpUtility.ParseQueryString(queryString);
+        var encodedModel = parsedQueryString.Get("model");
+
+        if (!string.IsNullOrEmpty(encodedModel) && !encodedModel!.Contains("null"))
+        {
+            var decodedModel = HttpUtility.UrlDecode(encodedModel);
+            var stockSearchModelLooseDto = JsonSerializer.Deserialize<StockSearchModelLooseDto>(decodedModel)!;
+
+            StockQuerySearchModel.StockSearchQuery = stockSearchModelLooseDto.StockSearchQuery;
+
+            CalledFromHome = true;
+            await QueryStockBySearch();
+        }
+
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            Log.Information("StockEnquiry OnAfterRenderAsync FocusAsync");
+            await UserSearchRef.FocusAsync();
+
+            //await JS.InvokeVoidAsync("initializeHotjar"); // Can enable when using https
+        }
+    }
+
+    private async Task QueryStockBySearch()
+    {
+        if (string.IsNullOrEmpty(StockQuerySearchModel.StockSearchQuery) || string.IsNullOrWhiteSpace(StockQuerySearchModel.StockSearchQuery))
+        {
+            IsErrorState = true;
+            StateHasChanged();
+            return;
+        }
+        else
+        {
+            IsErrorState = false;
+        }
+
+        IdleNotSearchedState = false;
+        FetchingData = true;
+        IsDisabled = true;
+        SearchResultsDisplay = StockQuerySearchModel.StockSearchQuery;
+        FilterResultsString = "";
+        StateHasChanged();
+
+        // dashes will only be removed for inputs that are likely a SKU
+        ValidatedSearchResult = StockEnquiryStaticHelper.RemoveDashesAndValidate(StockQuerySearchModel.StockSearchQuery!.Trim());
+
+        bool isSearchQueryBarcode = StockEnquiryStaticHelper.CheckIfBarcodeElevenOrThirteen(ValidatedSearchResult, out string? barcode);
+
+        string? skuIfValidBarcode = isSearchQueryBarcode ? await _intranetSqlDataAccessClient!.GetSkuByBarcodeAsync(barcode!, _cts.Token) : null;
+
+        string userSearchQuery = !string.IsNullOrEmpty(skuIfValidBarcode) ? skuIfValidBarcode : ValidatedSearchResult;
+
+        if (!string.IsNullOrEmpty(userSearchQuery))
+        {
+            FullSkuQuery = StockEnquiryStaticHelper.CheckIfQueryIsFullSku(userSearchQuery);
+            PartialSkuQuery = StockEnquiryStaticHelper.CheckIfQueryIsPartialSku(userSearchQuery);
+
+            StockEnquiryGraphQlResponseDto? searchedProductsResponse = _graphQlClient is null ? null : await _graphQlClient.GetProductByNameAsync(
+                userSearchQuery,
+                !string.IsNullOrEmpty(UserInfoService.BranchName) && !string.IsNullOrEmpty(UserInfoService.BranchCode) ? $"{UserInfoService.BranchName} ({UserInfoService.BranchCode})" : UserInfoService.UserName,
+                UserIp ?? "unknown",
+                (FullSkuQuery || PartialSkuQuery),
+                _cts.Token);
+
+            await Task.Delay(1);
+
+            if (searchedProductsResponse is null)
+            {
+                ErrorFetchingData = true;
+                _snackbar?.Add($"Unable to fetch data for query: {SearchResultsDisplay}", Severity.Error);
+            }
+            else
+            {
+                ErrorFetchingData = false;
+                List<StockEnquiryProductSearchDto> filteredProducts = StockEnquiryStaticHelper.FilterProductsBySearchType(searchedProductsResponse, userSearchQuery, FullSkuQuery, PartialSkuQuery);
+
+                SearchedProducts = await GetSearchedProducts(filteredProducts, userSearchQuery);
+
+                // Clean barcodes
+                SearchedProducts = CleanBarcodes(SearchedProducts);
+
+                if (_stockEnquiryProductComparer is not null && SearchedProducts.Any())
+                {
+                    _stockEnquiryProductComparer.Initialize(SearchedProducts);
+
+                    SearchedProducts = SearchedProducts.OrderBy(item => item, _stockEnquiryProductComparer).ToList();
+                }
+
+                ImageRowSpans ??= new Dictionary<string, int>();
+                ImageRowSpansOriginal = StockEnquiryStaticHelper.CalculateSearchRowSpans(SearchedProducts);
+
+                if (_intranetSqlDataAccessClient is not null)
+                {
+                    string buttonTrackerUserInfo = (!string.IsNullOrEmpty(UserInfoService.BranchName) ? UserInfoService.BranchName + " " + (!string.IsNullOrEmpty(UserIp) ? UserIp : "") : !string.IsNullOrEmpty(UserInfoService.UserName) ? UserInfoService.UserName : "");
+                    string createdBy = buttonTrackerUserInfo.Trim().Length < 2 ? "unknown" : buttonTrackerUserInfo;
+
+                    await _intranetSqlDataAccessClient.PostSearchEnquiryAuditDataAsync(
+                        searchedProductsResponse.ProductSearchQuery,
+                        SearchedProducts.ToList().Count,
+                        searchedProductsResponse.LoadTime,
+                        createdBy,
+                        _cts.Token);
+                }
+            }
+        }
+
+        // get from cygnus API - temp solution until MSBC views are ready
+        if (!SearchedProducts.Any() && isSearchQueryBarcode)
+        {
+            if (_cygnusOpenApiService is not null)
+            {
+                CygnusItem? cygnusItem = null;
+
+                if (StockEnquiryStaticHelper.CheckIfBarcodeThirteenOnly(ValidatedSearchResult, out string? barcodeForCygnusSearch) && !string.IsNullOrEmpty(barcodeForCygnusSearch))
+                {
+                    Log.Information($"Stock Enquiry Calling Cygnus Api. Barcode Search: {barcodeForCygnusSearch}");
+                    cygnusItem = await _cygnusOpenApiService.GetCygnusItemByBarcodeAsync(barcodeForCygnusSearch, _cts.Token);
+                }
+                else if (StockEnquiryStaticHelper.CheckIfQueryIsFullSku(userSearchQuery))
+                {
+                    Log.Information($"Stock Enquiry Calling Cygnus Api. SKU Search: {userSearchQuery}");
+                    cygnusItem = await _cygnusOpenApiService.GetCygnusItemBySkuAsync(userSearchQuery, _cts.Token);
+                }
+
+                if (cygnusItem is not null)
+                {
+                    SearchedProducts = StockEnquiryStaticHelper.MapCygnusItemResponseToResultsList(cygnusItem);
+                }
+            }
+        }
+
+        FetchingData = false;
+        IsDisabled = false;
+        IsErrorState = false;
+        StockQuerySearchModel.StockSearchQuery = string.Empty;
+
+        StateHasChanged();
+
+        if (CalledFromHome)
+        {
+            CalledFromHome = false;
+        }
+        else
+        {
+            Log.Information("StockEnquiry QueryStockBySearch FocusAsync");
+            await UserSearchRef.FocusAsync();
+        }
+    }
+
+    private async Task<List<StockEnquiryProductSearchDto>> GetSearchedProducts(List<StockEnquiryProductSearchDto> filteredProducts, string userSearchQuery)
+    {
+        List<StockEnquiryProductSearchDto>? mergedList = null;
+
+        if (_oldStockEnquiryService is not null)
+        {
+            if (filteredProducts.Any() && (PartialSkuQuery && userSearchQuery.Length >= 8 || FullSkuQuery))
+            {
+                // do not run old stock enquiry
+            }
+            else
+            {
+                List<StockEnquiryOldSpModel>? oldStockEnquiryResults = await _oldStockEnquiryService.QueryOldStockEnquiry(StockQuerySearchModel.StockSearchQuery!, _cts.Token);
+
+                if (oldStockEnquiryResults is not null && oldStockEnquiryResults.Any())
+                {
+                    mergedList = _oldStockEnquiryService.MergeOldStockEnquiryResults(filteredProducts, oldStockEnquiryResults);
+                }
+            }
+        }
+
+        if (mergedList is not null && mergedList.Any())
+        {
+            return mergedList
+                .GroupBy(product => product.Sku)
+                .Select(group => group.First())
+                .ToList();
+        }
+        else
+        {
+            return filteredProducts
+                .GroupBy(product => product.Sku)
+                .Select(group => group.First())
+                .ToList();
+        }
+    }
+
+    private IEnumerable<StockEnquiryProductSearchDto> CleanBarcodes(IEnumerable<StockEnquiryProductSearchDto> products)
+    {
+        List<StockEnquiryProductSearchDto> cleanedProducts = new();
+
+        foreach (var product in products)
+        {
+            product.Barcode = CleanBarcode(product.Barcode);
+
+            cleanedProducts.Add(product);
+        }
+
+        return cleanedProducts;
+    }
+
+    private string? CleanBarcode(string? barcode)
+    {
+        if (string.IsNullOrEmpty(barcode))
+        {
+            return null;
+        }
+
+        string trimmedBarcode = barcode.Trim();
+
+        int firstDigitIndex = 0;
+        while (firstDigitIndex < trimmedBarcode.Length && !char.IsDigit(trimmedBarcode[firstDigitIndex]))
+        {
+            firstDigitIndex++;
+        }
+
+        if (firstDigitIndex == trimmedBarcode.Length)
+        {
+            return null;
+        }
+
+        trimmedBarcode = trimmedBarcode.Substring(firstDigitIndex);
+
+        if (trimmedBarcode.Length > 10)
+        {
+            return trimmedBarcode;
+        }
+
+        return null;
+    }
+
+    private void NavigateToDirects() => _navigationManager.NavigateTo("http://intranet/DirectWebform/");
+
+    private async Task ScrollUp() => await ScrollTable("up");
+
+    private async Task ScrollDown() => await ScrollTable("down");
+
+    private async Task ScrollTop() => await ScrollTable("top");
+
+    private async Task ScrollBottom() => await ScrollTable("bottom");
+
+    private async Task ScrollTable(string direction)
+    {
+        if (_js is not null)
+        {
+            await _js.InvokeVoidAsync("scrollTable", direction, ".mud-table-container");
+        }
+    }
+
+    private void NoRowSpans(SortDirection sortDirection) => EnableRowSpans = false;
+
+    private void YesRowSpans(SortDirection sortDirection) => EnableRowSpans = true;
+
+    private bool FilterFunc(StockEnquiryProductSearchDto element) => FilterFuncSearch(element, FilterResultsString, CheckShowStock);
+
+    private bool FilterFuncSearch(StockEnquiryProductSearchDto element, string filterResults, bool checkShowStock)
+    {
+        bool returnProduct = false;
+
+        if (checkShowStock is true && element.InStock is false)
+        {
+            returnProduct = false;
+        }
+        else
+        {
+            if (string.IsNullOrEmpty(filterResults))
+            {
+                returnProduct = true;
+            }
+            else if (element.Sku!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+            {
+                returnProduct = true;
+            }
+            else if (element.Name!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+            {
+                returnProduct = true;
+            }
+            else if (!string.IsNullOrEmpty(element.Gender) ? element.Gender!.Contains(filterResults, StringComparison.OrdinalIgnoreCase) : "N/A".Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+            {
+                returnProduct = true;
+            }
+            else if (element.Colour!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+            {
+                returnProduct = true;
+            }
+            else if ($"{element.Size}".Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+            {
+                returnProduct = true;
+            }
+        }
+
+        if (returnProduct && EnableRowSpans)
+        {
+            ApplyImageRowSpansFilter(element);
+        }
+
+        return returnProduct;
+    }
+
+    private void ApplyImageRowSpansFilter(StockEnquiryProductSearchDto element)
+    {
+        if (FilterFuncFirstIteration) //grab first iteration to clear dictionary
+        {
+            RowSpan = 1;
+            ImageRowSpans!.Clear();
+            SkuList.Clear();
+            FilterFuncFirstIteration = false;
+        }
+
+        var image = element.Images?.FirstOrDefault();
+        if (image is not null)
+        {
+            if (ImageRowSpansOriginal!.ContainsKey(image))
+            {
+                if (ImageRowSpans!.ContainsKey(image))
+                {
+                    ImageRowSpans[image]++;
+                }
+                else
+                {
+                    ImageRowSpans[image] = 1;
+                }
+            }
+        }
+    }
+
+    private void RowClickEvent(TableRowClickEventArgs<StockEnquiryProductSearchDto> tableRowClickEventArgs)
+    {
+        // Do nothing to disable row clicks and override default
+    }
+}

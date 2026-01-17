@@ -1,0 +1,255 @@
+﻿.chu-top-border .mud-paper-square {
+    border-top: 2px solid rgb(26, 25, 21) !important;
+}
+
+/* for the scanner input */
+.user-info-panel-warning {
+    background-color: rgba(235, 215, 190, 1);
+}
+
+.user-info-panel-info {
+    background-color: rgba(190, 220, 235, 0.2);
+}
+
+.user-info-panel-new {
+    background-color: rgba(0, 128, 0, 0.2);
+}
+
+.user-info-panel-in-progress {
+    background-color: rgba(255, 193, 7, 0.2);
+}
+
+.user-info-panel-submitted {
+    background-color: rgba(0, 123, 255, 0.2);
+}
+
+.user-info-panel-discrepancy {
+    background-color: rgba(255, 193, 7, 0.2);
+}
+
+.user-info-panel-confirmed {
+    background-color: rgba(0, 128, 0, 0.2);
+}
+
+.user-info-panel-cancelled {
+    background-color: rgba(220, 53, 69, 0.2);
+}
+
+.user-info-panel-error {
+    background-color: rgba(220, 53, 69, 0.2);
+}
+
+.user-info-panel-reversed {
+    background-color: rgba(128, 0, 128, 0.2);
+}
+
+.form-control {
+    border: 2px solid #007bff;
+}
+
+/*.row {
+    --bs-gutter-x: 0 !important;
+}*/
+
+.head-office-ism-table .mud-table-row:hover {
+    cursor: pointer;
+}
+
+.chu-blurry-background-dialog {
+    backdrop-filter: blur(8px);
+}
+
+.mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters {
+    height: 60px;
+}
+
+    .mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters .mud-table-pagination-display {
+        padding-left: 15px;
+        padding-right: 15px;
+    }
+
+        .mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters .mud-table-pagination-display .mud-table-pagination-caption .mud-table-pagination-information {
+            font-size: 18px;
+        }
+
+        .mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters .mud-table-pagination-display .mud-select .mud-input-control .mud-input .mud-input-slot {
+            font-size: 18px;
+        }
+
+.mud-table-pagination-caption {
+    padding-left: 20px;
+    padding-right: 20px;
+}
+
+    .mud-table-pagination-caption .mud-table-page-number-information {
+        font-size: 18px !important;
+    }
+
+.mud-toolbar .mud-table-pagination-actions {
+    padding-right: 10px;
+}
+
+.mud-toolbar {
+    height: 52px;
+}
+
+.mud-table-pagination-actions .mud-button-root.mud-icon-button .mud-icon-button-label .mud-icon-size-medium {
+    font-size: 2rem !important;
+}
+
+.mud-input.mud-input-text.mud-input-adorned-start.mud-input-underline.mud-shrink {
+    margin-top: 2px;
+}
+
+.chu-deliverto-selector .mud-input > input.mud-input-root-outlined, div.mud-input-slot.mud-input-root-outlined {
+    padding: 8px 14px;
+}
+
+.mud-input-control > .mud-input-control-input-container > div.mud-input.mud-input-text {
+    margin-top: 0px;
+}
+
+.chu-table-status-select .mud-input-control.mud-input-control-margin-dense {
+    margin-top: 18px;
+}
+
+.chu-ism-delete .mud-icon-button {
+    padding: 4px;
+}
+
+
+.ism-totals-text {
+    font-size: 20px;
+    font-weight: bold;
+    text-align: left;
+}
+
+.ism-totals-value {
+    font-size: 32px;
+    font-weight: bold;
+    color: #007bff;
+    text-align: left;
+}
+
+
+.ism-list-item {
+    will-change: transform, opacity, box-shadow;
+    border: 1px solid #0000001e;
+    transition: transform 0.3s, opacity 0.3s, box-shadow 0.3s;
+}
+
+.ism-list-item-info {
+    border-top: 2px solid rgba(190, 220, 235, 1);
+}
+
+.ism-list-item-new {
+    border-top: 2px solid var(--bs-success);
+}
+
+.ism-list-item-in-progress {
+    border-top: 2px solid var(--bs-warning);
+}
+
+.ism-list-item-submitted {
+    border-top: 2px solid var(--bs-info);
+}
+
+.ism-list-item-discrepancy {
+    border-top: 2px solid var(--bs-warning);
+}
+
+.ism-list-item-confirmed {
+    border-top: 2px solid var(--bs-success);
+}
+
+.ism-list-item-cancelled {
+    border-top: 2px solid var(--bs-danger);
+}
+
+.ism-list-item-errored {
+    border-top: 2px solid var(--bs-danger);
+}
+
+.ism-list-item-reversed {
+    border-top: 2px solid rgba(128, 0, 128, 1);
+}
+
+
+
+
+
+.ism-list .ism-list-item:hover {
+    color: inherit;
+    text-decoration: none;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    cursor: pointer;
+}
+
+.ism-list-item:active {
+    transform: scale(0.92);
+    opacity: 0.4;
+}
+
+.white-background {
+    background-color: white;
+}
+
+.ism-create-new {
+    color: rgba(25, 135, 84, 1);
+}
+
+.bold-black {
+    font-weight: bold;
+    color: black;
+}
+
+.bold-white {
+    font-weight: bold;
+    color: white;
+}
+
+.ism-text-center {
+    text-align: center;
+}
+
+.ism-text-override-left {
+    text-align: left !important
+}
+
+.mud-input-control.mud-input-control-margin-dense.mud-select.center-mud-dropdown {
+    background-color: unset !important;
+}
+
+/* My custom back button for ism details - important for navigation here */
+
+.obvious-back-button {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 15px;
+    background-color: #333;
+    background-image: linear-gradient(to right, rgba(255, 255, 255, 0.1) 0%, transparent 50%, transparent 100%);
+    background-size: 200% 100%;
+    background-position: 100% 0;
+    animation: shine 5s linear infinite;
+    color: white;
+    text-decoration: none;
+    border-radius: 0px;
+    transition: all 0.3s ease;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+    font-weight: bold;
+}
+
+@keyframes shine {
+    0% {
+        background-position: 200% 0;
+    }
+
+    100% {
+        background-position: -200% 0;
+    }
+}
+
+.obvious-back-button:hover, .obvious-back-button:focus {
+    transform: scale(1.05);
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+}

@@ -1,0 +1,604 @@
+@using Microsoft.AspNetCore.Http;
+@using Microsoft.Extensions.Configuration;
+@using Microsoft.Extensions.Options;
+@using ChuDropship.Client.BigCommerce;
+@using ChuDropship.OpeningTimes.BL.Services.Clients.Requestors;
+@using Serilog;
+@using Shared.Model.BigCommerce.OpeningTimes;
+@using Shared.Model.StoreCodes;
+@using Shared.StateContainers.OpeningTimes;
+@using Shared.Model.DTOs.StoreCodes;
+@using System.Text.Json;
+@using ChuDropship.OpeningTimes.BL.Helpers;
+@using Shared.StateContainers.UserInfo
+
+
+@implements IDisposable
+
+@inject QuotaState quotaState
+@inject IDialogService _dialogService
+@inject ISnackbar Snackbar
+@inject ILocationClient _locationClient
+@inject IHttpContextAccessor _httpContextAccessor
+
+@inject IOptions<StoreConfiguration> _storeConfiguration
+
+@if (IsAuthorised)
+{
+    <div class="locationOpeningTimesContainer">
+        <div class="@(IsHeadOffice ? (CurrentLocation is not null ? "locationOpeningTimesUserInputContainerHO" : "locationOpeningTimesUserInputContainerHOinit") : "locationOpeningTimesUserInputContainer")">
+            <div class="@(IsHeadOffice ? (CurrentLocation is not null ? "locationOpeningTimesOnlyGreyBoxContainerHO" : "locationOpeningTimesOnlyGreyBoxContainerHOinit") : "locationOpeningTimesOnlyGreyBoxContainer")">
+                @if (IsHeadOffice)
+                {
+                    <div style="padding: 25px 0 0 0;height:60px;display: flex;justify-content: center;">
+                        @if (string.IsNullOrEmpty(LocationLabel))
+                        {
+                            <div class="userInputHeader">
+                                <h5>
+                                    Select a store to update opening times.
+                                </h5>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="userInputHeader" data-user-ip="@(UserIp)">
+                                <h5>
+                                    @LocationLabel Opening Times
+                                </h5>
+                            </div>
+                        }
+                    </div>
+                }
+                @if (!IsHeadOffice)
+                {
+                    <div style="padding: 25px 0 0 0;height:60px;display: flex;justify-content: center;">
+                        <div class="userInputHeader" data-user-ip="@(UserIp)">
+                            @if (!string.IsNullOrEmpty(LocationLabel))
+                            {
+                                <h5>
+                                    @LocationLabel Opening Times
+                                </h5>
+                            }
+                        </div>
+                    </div>
+                }
+                @if (IsHeadOffice && Locations.Any() && !RefreshInputsDisplayFalse)
+                {
+                    <div style="display:flex;justify-content:space-around;padding: 10px 0 0 0px">
+                        <div style="display:flex;justify-content:space-around;width:90%">
+                            <MudSelect Style="margin-top: 15px; background-color:white"
+                               Class="center-mud-dropdown"
+                               T="string"
+                               @bind-Value="SelectedLabel"
+                               MaxHeight="346"
+                               SelectedValuesChanged="OnLocationChange"
+                               Placeholder="Please select branch"
+                               AnchorOrigin="Origin.BottomCenter">
+                                <MudSelectItem T="string" Value="@("Please select branch")" />
+                                @foreach (var location in Locations)
+                                {
+                                    <MudSelectItem T="string" Value="@location.Label" />
+                                }
+                            </MudSelect>
+                        </div>
+                    </div>
+                }
+                @if (CurrentLocation is not null && !RefreshInputsDisplayFalse)
+                {
+                    @if (IsHeadOffice)
+                    {
+                        <div style="display:flex;justify-content:space-around;margin-top:10px">
+                            <div style="display:flex;justify-content:space-around;width:100%">
+                                <MudButton Class="chu-ot-button rounded-0"
+                               OnClick="ResetLocationDefaultsAsync"
+                               Variant="Variant.Filled"
+                               StartIcon="@Icons.Material.Filled.History"
+                               Color="Color.Dark">Restore Store Defaults</MudButton>
+                            </div>
+                        </div>
+                        <div style="display:flex;justify-content:space-around">
+                            <div style="display:flex;justify-content:space-around;width:100%">
+                                <MudButton Class="chu-ot-button rounded-0"
+                               OnClick="OpenSpecialHoursDialogAsync"
+                               Variant="Variant.Filled"
+                               StartIcon="@Icons.Material.Filled.AutoAwesome"
+                               Color="Color.Dark">Special Hours</MudButton>
+                            </div>
+                        </div>
+                        <div style="display:flex;justify-content:space-around">
+                            <div style="display:flex;justify-content:space-around;width:100%">
+                                <MudButton Class="chu-ot-button rounded-0"
+                               OnClick="OpenExtrasDialogAsync"
+                               Variant="Variant.Filled"
+                               StartIcon="@Icons.Material.Filled.DesignServices"
+                               Color="Color.Dark">Extras</MudButton>
+                            </div>
+                        </div>
+                        <div style="display:flex;justify-content:space-around">
+                            <div style="display:flex;justify-content:space-around;width:100%">
+                                <MudButton Class="chu-ot-button rounded-0"
+                               OnClick="SaveChangesAsync"
+                               Variant="Variant.Filled"
+                               StartIcon="@Icons.Material.Filled.Save"
+                               Color="Color.Dark">Update</MudButton>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div style="display:flex;justify-content:space-around;margin-top:20px">
+                            <div style="display:flex;justify-content:space-around;width:100%">
+                                <MudButton Class="chu-ot-button rounded-0"
+                               OnClick="ResetLocationDefaultsAsync"
+                               Variant="Variant.Filled"
+                               StartIcon="@Icons.Material.Filled.History"
+                               Color="Color.Dark">Restore Store Defaults</MudButton>
+                            </div>
+                        </div>
+                        <div style="display:flex;justify-content:space-around;margin-top:10px">
+                            <div style="display:flex;justify-content:space-around;width:100%">
+                                <MudButton Class="chu-ot-button rounded-0"
+                               OnClick="OpenSpecialHoursDialogAsync"
+                               Variant="Variant.Filled"
+                               StartIcon="@Icons.Material.Filled.AutoAwesome"
+                               Color="Color.Dark">Special Hours</MudButton>
+                            </div>
+                        </div>
+                        <div style="display:flex;justify-content:space-around;margin-top:10px">
+                            <div style="display:flex;justify-content:space-around;width:100%">
+                                <MudButton Class="chu-ot-button rounded-0"
+                               OnClick="SaveChangesAsync"
+                               Variant="Variant.Filled"
+                               StartIcon="@Icons.Material.Filled.Save"
+                               Color="Color.Dark">Update</MudButton>
+                            </div>
+                        </div>
+                    }
+                }
+
+                @if (ChangesMadeOpeningTimes)
+                {
+                    <div style="padding-top:20px">
+                        <MudAlert Class="gradient-alert" Severity="Severity.Warning" Variant="Variant.Filled" ContentAlignment="HorizontalAlignment.Center">Unsaved Changes - Press Update to Save</MudAlert>
+                    </div>
+                }
+
+            </div>
+        </div>
+
+        <div class="openingTimesContainer">
+            @if (!Locations.Any())
+            {
+                <div>
+                    <MudProgressLinear Color="Color.Dark" Indeterminate="true" Class="my-7" />
+                </div>
+
+                @if (UnableToLoadData)
+                {
+                    <div>
+                        <MudAlert Severity="Severity.Error">Error fetching store data</MudAlert>
+                    </div>
+                }
+            }
+
+            @if (CurrentLocation is not null)
+            {
+                @if (!RefreshOpeningTimes)
+                {
+                    <div>
+                        <CascadingValue Value="@CurrentLocation">
+                            <OpeningTimes ChangesMadeCallback="@(()=> HandleChangesMadeCallback())"></OpeningTimes>
+                        </CascadingValue>
+                    </div>
+                }
+                else
+                {
+                    <div>
+                        <CascadingValue Value="@CurrentLocation">
+                            <OpeningTimes ChangesMadeCallback="@(()=> HandleChangesMadeCallback())"></OpeningTimes>
+                        </CascadingValue>
+                    </div>
+                }
+            }
+            else
+            {
+                <div style="visibility: hidden">
+                    <OpeningTimesDisabledPanels />
+                </div>
+            }
+        </div>
+    </div>
+
+}
+else
+{
+    <MudAlert Severity="Severity.Error">Not Authorised</MudAlert>
+}
+
+@code {
+    [Parameter]
+    public int Height { get; set; }
+
+    [Parameter]
+    public int Width { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> ChangesMadeCallbackToIndex { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> LoadingCallback { get; set; }
+
+    [Inject]
+    private UserInfoStateService _userInfoService { get; set; } = default!;
+
+    [CascadingParameter(Name = "UserIp")]
+    public string? UserIp { get; set; }
+
+    private StoreConfiguration StoreConfigs { get; set; } = default!;
+    private CancellationTokenSource _cts = new();
+
+    private List<Location> Locations = new List<Location>();
+    private Location? CurrentLocation { get; set; } = default!;
+
+    private List<Location> LocationsCached { get; set; } = default!;
+    private Location? CurrentLocationCached { get; set; } = default!;
+
+    private string LocationLabel { get; set; } = default!;
+
+    private string? UserInfo { get; set; } = default!;
+    private string? DeviceType { get; set; } = default!;
+    private string? HeaderMesssage { get; set; } = default!;
+
+    private bool RefreshOpeningTimes;
+    private bool RefreshInputsDisplayFalse;
+    private bool IsHeadOffice;
+    private bool IsAuthorised = true;
+
+    private bool UnableToLoadData;
+
+    private bool ChangesMadeOpeningTimes;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var storeName = StoreIpHelper.LabelFromIp(UserIp ?? "");
+
+        Log.Information($"Opening Times started up{(!string.IsNullOrEmpty(storeName) ? " for " + storeName : "")}");
+
+        if (IsDebug())
+        {
+            UserIp = "192.168.11.10";
+        }
+
+        if (string.IsNullOrEmpty(UserIp))
+        {
+            UserIp = _httpContextAccessor.HttpContext!.Connection.RemoteIpAddress!.ToString();
+        }
+
+        await LocationOpeningTimesSetUpAsync();
+
+        quotaState.OnQuotaLimitChanged += StateHasChanged;
+
+        await Task.Delay(1);
+    }
+
+    private async ValueTask LocationOpeningTimesSetUpAsync()
+    {
+        StoreConfigs = _storeConfiguration.Value;
+
+        DefineAccessRights();
+
+        await SetUpLocationAuthAsync();
+    }
+
+    private void HandleChangesMadeCallback()
+    {
+        if (string.IsNullOrEmpty(LocationLabel) ||
+        (JsonSerializer.Serialize(CurrentLocation) == JsonSerializer.Serialize(CurrentLocationCached)))
+        {
+            ChangesMadeOpeningTimes = false;
+        }
+        else
+        {
+            ChangesMadeOpeningTimes = true;
+        }
+        StateHasChanged();
+    }
+
+    public async Task ResetLocationDefaultsAsync()
+    {
+        if (JsonSerializer.Serialize(CurrentLocation) == JsonSerializer.Serialize(CurrentLocationCached))
+        {
+            Snackbar.Add($"No unsaved changes to revert for {LocationLabel}", Severity.Warning);
+            return;
+        }
+
+        RefreshOpeningTimes = true;
+        StateHasChanged();
+
+        await Task.Delay(1);
+
+        CurrentLocation = CloneLocation(CurrentLocationCached!);
+
+        RefreshOpeningTimes = false;
+        HandleChangesMadeCallback();
+
+        Snackbar.Add($"Default values restored for {LocationLabel}", Severity.Info);
+        StateHasChanged();
+    }
+
+    public async Task OpenSpecialHoursDialogAsync()
+    {
+        var parameters = new DialogParameters();
+        parameters.Add("ct", _cts.Token);
+        parameters.Add("storeHash", StoreConfigs.StoreHash!);
+        parameters.Add("location", CurrentLocation);
+
+        var dialog = await _dialogService.ShowAsync<SpecialHoursView>($"{CurrentLocation!.Label} Special Hours", parameters);
+        var result = await dialog.Result;
+
+        HandleChangesMadeCallback();
+    }
+
+    public async Task OpenExtrasDialogAsync()
+    {
+        var parameters = new DialogParameters();
+        parameters.Add("ct", _cts.Token);
+        parameters.Add("storeHash", StoreConfigs.StoreHash!);
+        parameters.Add("location", CurrentLocation);
+
+        var dialog = await _dialogService.ShowAsync<ExtrasView>($"{CurrentLocation!.Label} Extras", parameters);
+        var result = await dialog.Result;
+
+        HandleChangesMadeCallback();
+    }
+
+    public async Task SaveChangesAsync()
+    {
+        if (!ChangesMadeOpeningTimes)
+        {
+            Snackbar.Add("No changes made to update", Severity.Warning);
+            return;
+        }
+        if (quotaState.GetQuota() > 0)
+        {
+            var parameters = new DialogParameters();
+            parameters.Add("ct", _cts.Token);
+            parameters.Add("storeHash", StoreConfigs.StoreHash!);
+            parameters.Add("location", CurrentLocation);
+            parameters.Add("IsHeadOffice", IsHeadOffice);
+            parameters.Add("StoreConfigs", StoreConfigs);
+
+            var dialog = await _dialogService.ShowAsync<UpdateSet>("Confirm Opening Times to Submit", parameters);
+            var result = await dialog.Result;
+
+            if (!result.Canceled)
+            {
+                // Success
+                var locations = await this.GetLocationsAsync();
+
+                if (IsHeadOffice)
+                {
+                    Locations = locations.OrderBy(location => location.Label).ToList();
+                    LocationsCached = AssignCachedLocations();
+                }
+                CurrentLocation = Locations.FirstOrDefault(location => location.Label!.Equals(LocationLabel))!;
+                CurrentLocationCached = CloneLocation(CurrentLocation!);
+                ChangesMadeOpeningTimes = false;
+                StateHasChanged();
+            }
+        }
+        else
+        {
+            _dialogService.Show<QuotaPrompt>();
+            Log.Warning($"Quota limit has been reached - Store: {LocationLabel} - Date: {DateTime.UtcNow}");
+        }
+    }
+
+    private string _selectedLabel = string.Empty;
+    private string SelectedLabel
+    {
+        get => _selectedLabel;
+        set
+        {
+            if (_selectedLabel != value)
+            {
+                _selectedLabel = value;
+
+                _ = SetLabel(value);
+            }
+        }
+    }
+
+    private async Task SetLabel(string value)
+    {
+        if (CurrentLocation is not null)
+        {
+            ReplaceLocationInPlace(CurrentLocation);
+        }
+
+        // reset component values on location change
+        CurrentLocation = null;
+        RefreshInputsDisplayFalse = true;
+
+        if (value.Equals("Please select branch"))
+        {
+            ChangesMadeOpeningTimes = false;
+
+            LocationLabel = string.Empty;
+            RefreshInputsDisplayFalse = false;
+        }
+        else
+        {
+            ChangesMadeOpeningTimes = false;
+            StateHasChanged();
+            HandleLocationChange(value);
+            StateHasChanged();
+        }
+        await Task.Yield();
+        HeaderMesssage = HandleHeader();
+    }
+
+    private void ReplaceLocationInPlace(Location currentLocation)
+    {
+        int index = Locations.FindIndex(l => l.Label!.Equals(LocationLabel));
+
+        if (index != -1)
+        {
+            Locations[index] = currentLocation;
+        }
+    }
+
+    private void HandleLocationChange(string value)
+    {
+        // assign value to cached locations once
+        if (LocationsCached is null)
+        {
+            LocationsCached = AssignCachedLocations();
+        }
+        //StateHasChanged();
+
+        LocationLabel = value;
+
+        CurrentLocation = Locations.FirstOrDefault(location => location.Label!.Equals(LocationLabel))!;
+
+        CurrentLocationCached = LocationsCached.FirstOrDefault(location => location.Label!.Equals(LocationLabel))!;
+
+        RefreshInputsDisplayFalse = false;
+    }
+
+    private void OnLocationChange()
+    {
+        HandleChangesMadeCallback();
+    }
+
+    private List<Location> AssignCachedLocations()
+    {
+        var result = new List<Location>();
+
+        foreach (var location in Locations)
+        {
+            result.Add(CloneLocation(location)!);
+        }
+
+        return result;
+    }
+
+    private Location? CloneLocation(Location locationToClone)
+    {
+        var locationToCloneAsJson = JsonSerializer.Serialize(locationToClone);
+
+        return JsonSerializer.Deserialize<Location>(locationToCloneAsJson)!;
+    }
+
+    private void DefineAccessRights()
+    {
+        if (string.IsNullOrEmpty(UserIp))
+        {
+            // Then authorisation stays defaulted to false
+            return;
+        }
+
+        UserInfo = StoreIpHelper.LabelFromIp(UserIp!);
+
+        // Check if till or desktop/laptop
+        DeviceType = StoreIpHelper.DeviceTypeFromIp(UserIp!);
+
+
+        // if (UserInfo is null)
+        // {
+        //     IsAuthorised = false;
+        //     return;
+        // }
+
+        IsAuthorised = true;
+
+        if (!_userInfoService.IsBranch)
+        {
+            IsHeadOffice = true;
+        }
+    }
+
+    private async ValueTask SetUpLocationAuthAsync()
+    {
+        var locations = await this.GetLocationsAsync();
+
+        if (locations is null || !locations.Any())
+        {
+            ErrorLoadingData("Could not retreive any location data from BigCommerce");
+            return;
+        }
+
+        if (IsHeadOffice)
+        {
+            Locations = locations.OrderBy(location => location.Label).ToList();
+        }
+        else
+        {
+            CurrentLocation = locations.FirstOrDefault(location => location.Label!.Equals(UserInfo));
+
+            if (CurrentLocation is null)
+            {
+                ErrorLoadingData($"No store data found for current ip: {UserInfo}");
+                return;
+            }
+
+            LocationLabel = CurrentLocation.Label!;
+            Locations = new List<Location> { CurrentLocation };
+            CurrentLocationCached = CloneLocation(CurrentLocation);
+        }
+
+        HeaderMesssage = HandleHeader();
+    }
+
+    private string HandleHeader()
+    {
+        return $"{LocationLabel} Opening Times";
+    }
+
+    private async Task<List<Location>> GetLocationsAsync()
+    {
+        var locationsResponse = await _locationClient.GetLocationsAsync(_cts.Token, limit: 200, page: 1);
+
+        if (locationsResponse is null)
+        {
+            return new List<Location>();
+        }
+
+        return locationsResponse.Where(location => location.OperatingHours is not null).ToList();
+    }
+
+    private static StoreConfiguration SetStoreConfigurationFromOptions(StoreConfiguration fromOptions)
+    {
+        return new StoreConfiguration
+            {
+                Name = fromOptions.Name,
+                BaseUri = fromOptions.BaseUri,
+                AccessToken = fromOptions.AccessToken,
+                ApiKey = fromOptions.ApiKey,
+                ClientId = fromOptions.ClientId,
+                StoreHash = fromOptions.StoreHash
+            };
+    }
+
+    private void ErrorLoadingData(string error)
+    {
+        Log.Error(error);
+        UnableToLoadData = true;
+    }
+
+    public void Dispose()
+    {
+        quotaState.OnQuotaLimitChanged -= StateHasChanged;
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    public static bool IsDebug()
+    {
+#if DEBUG
+    return true;
+#else
+        return false;
+#endif
+    }
+}

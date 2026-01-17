@@ -1,0 +1,144 @@
+@page "/"
+@namespace ChuDropship.Pages
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@{
+    Layout = "_Layout";
+}
+
+<component type="typeof(App)" render-mode="ServerPrerendered" />
+
+
+<script type="text/javascript">
+
+    window.getDimensions = function () {
+        return {
+            width: window.innerWidth,
+            height: window.innerHeight
+        };
+    }
+
+    // new nav bar expand header buttons animation
+    window.toggleHeight = function (elementId) {
+        var element = document.getElementById(elementId);
+        if (element.style.maxHeight) {
+            element.style.maxHeight = null;
+        } else {
+            element.style.maxHeight = element.scrollHeight + "px";
+        }
+
+        window.addEventListener('resize', function () {
+            if (element.style.maxHeight) {
+                element.style.maxHeight = element.scrollHeight + "px";
+            }
+        });
+    }
+
+    // scrolling navigation for containers
+    window.scrollMenu = function (direction) {
+        const scrollContainer = document.querySelector('.scroll-container');
+
+        if (scrollContainer) {
+            const scrollAmount = direction === 'up' ? -150 : 150;
+            const scrollOptions = {
+                top: scrollContainer.scrollTop + scrollAmount,
+                behavior: 'smooth'
+            };
+            scrollContainer.scrollTo(scrollOptions);
+        }
+    }
+
+    // scrolling navigation for tables
+    window.scrollTable = function (direction, container) {
+        const scrollContainer = document.querySelector(container);
+
+        if (scrollContainer) {
+            switch (direction) {
+                case 'up':
+                    scrollContainer.scrollTo({
+                        top: scrollContainer.scrollTop - 200,
+                        behavior: 'smooth'
+                    });
+                    break;
+                case 'down':
+                    scrollContainer.scrollTo({
+                        top: scrollContainer.scrollTop + 200,
+                        behavior: 'smooth'
+                    });
+                    break;
+                case 'top':
+                    scrollContainer.scrollTo({
+                        top: 0,
+                        behavior: 'smooth'
+                    });
+                    break;
+                case 'bottom':
+                    scrollContainer.scrollTo({
+                        top: scrollContainer.scrollHeight - scrollContainer.clientHeight,
+                        behavior: 'smooth'
+                    });
+                    break;
+                default:
+                    return;
+            }
+        }
+    }
+
+    // launch external url from c#
+    window.openUrl = function (url) {
+        window.location.href = url;
+    }
+
+    // hotjarz - not used
+    window.initializeHotjar = function () {
+        (function (h, o, t, j, a, r) {
+            h.hj = h.hj || function () { (h.hj.q = h.hj.q || []).push(arguments) };
+            h._hjSettings = { hjid: 3585729, hjsv: 6 };
+            a = o.getElementsByTagName('head')[0];
+            r = o.createElement('script'); r.async = 1;
+            r.src = t + h._hjSettings.hjid + j + h._hjSettings.hjsv;
+            a.appendChild(r);
+        })(window, document, 'https://static.hotjar.com/c/hotjar-', '.js?sv=');
+    }
+
+    // create reference to method in c# class or razor page
+    window.blazorInterop = {
+        dotNetReference: null,
+        setDotNetReference: function (dotNetReference) {
+            window.blazorInterop.dotNetReference = dotNetReference;
+        }
+    };
+
+    window.initPostcodeAnywhere = function (line1, line2, line3, line4, line5, postcode) {
+
+        var fields = [
+            { element: line1, field: "Line1", mode: pca.fieldMode.SEARCH | pca.fieldMode.POPULATE },
+            { element: line2, field: "Line2", mode: pca.fieldMode.POPULATE },
+            { element: line3, field: "City", mode: pca.fieldMode.POPULATE },
+            { element: line4, field: "Province", mode: pca.fieldMode.POPULATE },
+            { element: postcode, field: "PostalCode", mode: pca.fieldMode.SEARCH | pca.fieldMode.POPULATE },
+            { element: line5, field: "CountryName", mode: pca.fieldMode.COUNTRY | pca.fieldMode.POPULATE }
+        ];
+
+        var options = { key: "ej99-uw44-ty14-tf51" };
+
+        var control = new pca.Address(fields, options);
+
+        control.listen("populate", function (address) {
+            var populatedLine1 = address.Line1;
+            var populatedLine2 = address.Line2;
+            var populatedLine3 = address.City;
+            var populatedLine4 = address.Province;
+            var populatedLine5 = address.CountryName;
+            var populatedPostcode = address.PostalCode;
+
+            window.blazorInterop.dotNetReference.invokeMethodAsync('UpdateDirectDeliverToSelectedAddress',
+                populatedLine1, populatedLine2, populatedLine3, populatedLine4, populatedLine5, populatedPostcode)
+                .catch((error) => {
+                    console.error("Error updating Blazor-bound properties: ", error);
+                });
+        });
+
+        control.load();
+    };
+
+</script>

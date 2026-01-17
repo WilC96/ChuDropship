@@ -1,0 +1,73 @@
+@using Microsoft.Identity.Client
+@using ChuDropship.GoodsIn.BL;
+@using ChuDropship.GoodsIn.Entities.Deliveries;
+@using ChuDropship.GoodsIn.UX.Components.Deliveries.DespatchLines;
+@using Serilog;
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h5">
+            Reporting as Missing
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <div class="dc-report-missing-loading-container py-2 mb-2">
+            <div class="dc-report-missing-loading-text">@ReportedMissingLoadingMessage</div>
+            <div class="dc-report-missing-loading-spinner"></div>
+        </div>
+    </DialogContent>
+</MudDialog>
+
+
+@code {
+    [CascadingParameter] MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public ActiveDespatchLines? ActiveDespatchLinesRef { get; set; }
+
+    [Parameter] public DespatchHeader? Despatch { get; set; }
+
+    [Parameter] public List<DespatchLineDto>? DespatchLines { get; set; }
+
+    [Parameter] public string? AssistantName { get; set; }
+
+    [Inject]
+    public ISnackbar Snackbar { get; set; } = default!;
+
+    [Inject]
+    public IDeliveryConfirmation? DeliveryConfirmation { get; set; } = null;
+
+    private string ReportedMissingLoadingMessage = "Please wait...";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            bool resettingQtySuccessful = ActiveDespatchLinesRef is not null ? await ActiveDespatchLinesRef.SetQtyToZeroForReportMissing() : false;
+            
+            if (resettingQtySuccessful && Despatch is not null && (DespatchLines?.Any() ?? false) && !string.IsNullOrEmpty(AssistantName))
+            {
+                ConfirmationSummaryDTO summary = new ConfirmationSummaryDTO(Despatch, DespatchLines);
+
+                // Bind data
+                summary.Header!.ConfWho = AssistantName;
+                summary.Header.ConfSite = summary.Header.Site;
+                summary.Header.ConfDateTime = DateTime.Now;
+
+                Entities.Deliveries.ConfirmationResult? confirmationResult = DeliveryConfirmation is not null ? await DeliveryConfirmation.ReportDeliveryMissing(Despatch?.Id, summary, new CancellationToken()) : null;
+
+                if (confirmationResult is not null)
+                {
+                    MudDialog.Close(DialogResult.Ok<Entities.Deliveries.ConfirmationResult>(confirmationResult));
+                }
+            }
+
+            Cancel();
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Delivery Checker - Failed to report missing delivery: {ex}");
+            Cancel();
+        }
+    }
+
+    void Cancel() => MudDialog.Cancel();
+}

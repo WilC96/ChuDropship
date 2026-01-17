@@ -1,0 +1,237 @@
+﻿.mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters {
+    height: 60px;
+}
+
+    .mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters .mud-table-pagination-display {
+        padding-left: 15px;
+        padding-right: 15px;
+    }
+
+        .mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters .mud-table-pagination-display .mud-table-pagination-caption .mud-table-pagination-information {
+            font-size: 18px;
+        }
+
+        .mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters .mud-table-pagination-display .mud-select .mud-input-control .mud-input .mud-input-slot {
+            font-size: 18px;
+        }
+
+.mud-table-pagination-caption {
+    padding-left: 20px;
+    padding-right: 20px;
+}
+
+    .mud-table-pagination-caption .mud-table-page-number-information {
+        font-size: 18px !important;
+    }
+
+.mud-toolbar .mud-table-pagination-actions {
+    padding-right: 10px;
+}
+
+.mud-toolbar {
+    height: 44px;
+}
+
+.chu-top-border .mud-paper-square {
+    border-top: 2px solid rgb(26, 25, 21) !important;
+}
+
+.chu-no-label-field.mud-input-control > .mud-input-control-input-container > div.mud-input.mud-input-text {
+    margin-top: 0;
+}
+
+.chu-deliverto-selector .mud-input > input.mud-input-root-outlined, div.mud-input-slot.mud-input-root-outlined {
+    padding: 6px 14px;
+}
+
+.mud-select .mud-select-input .mud-input-slot {
+    white-space: normal;
+}
+
+.chu-no-label-field.mud-input-control {
+    margin-top: 0;
+}
+
+.custom-text {
+    font-size: 14px;
+    opacity: 0.8;
+    margin-bottom: 0;
+    font-weight: bold;
+}
+
+.chu-select-header .mud-list-item {
+    pointer-events: none !important;
+}
+
+.chu-deliverto-branch {
+    padding-left: 16px;
+}
+
+.mud-select .mud-select-input .mud-input-slot .chu-deliverto-branch {
+    padding-left: 0;
+}
+
+.user-info-panel-info {
+    background-color: rgba(190, 220, 235, 1);
+}
+
+.user-info-panel-warning {
+    background-color: rgba(235, 215, 190, 1);
+}
+
+.user-info-panel-error {
+    background-color: rgba(235, 190, 190, 1);
+}
+
+.user-info-panel-height {
+    height: 54px; /* default height*/
+}
+
+.chu-direct-icon-button .mud-icon-button {
+    padding: 2px;
+}
+
+.direct-dialog-action .mud-button-label {
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+.mud-dialog .mud-dialog-title {
+    padding-right: 24px;
+    padding-left: 24px;
+    padding-top: 8px;
+    padding-bottom: 2px;
+}
+
+.chu-blurry-background-dialog {
+    backdrop-filter: blur(8px);
+}
+
+.mud-table-row:hover {
+    cursor: pointer;
+}
+
+@media (max-width: 767.98px) {
+    .user-info-panel-height {
+        height: 106px; /* sm*/
+    }
+}
+
+@media (max-width: 991.98px) {
+    .user-info-panel-height {
+        height: 80px; /* md*/
+    }
+}
+
+.mud-dialog .mud-dialog-content.mud-dialog-no-side-padding {
+    padding-top: 0;
+}
+
+.mud-dialog .mud-dialog-title {
+    padding-right: 24px;
+    padding-left: 24px;
+    padding-top: 8px;
+    padding-bottom: 2px;
+}
+
+.product-list-container {
+    max-height: calc(100vh - 246px);
+    overflow-y: auto;
+}
+
+.product-card {
+    /*border-bottom: 1.5px solid #b0b0b0;*/
+    display: flex;
+    flex-direction: row;
+    margin: 2px;
+    padding-top: 0;
+    padding-bottom: 10px;
+    padding-right: 6px;
+    padding-left: 0;
+    width: 100%;
+}
+
+.product-image {
+    padding: 2px;
+    padding-right: 4px;
+    max-width: 120px;
+    max-height: 120px;
+}
+
+    .product-image img {
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: cover;
+    }
+
+.product-details {
+    display: flex;
+    flex-direction: column;
+}
+
+.product-price-stock {
+    font-size: 0.92rem;
+    color: #007bff;
+    margin: 2px 0;
+}
+
+.product-sku-colour {
+    font-size: 0.85rem;
+    color: #777;
+}
+
+.product-info {
+    font-size: 0.85rem;
+    color: #555;
+    display: flex;
+    align-items: center;
+}
+
+/* readonly table for OrderedBy */
+
+.direct-home-field-container {
+    display: flex;
+    flex-direction: column;
+}
+
+.direct-home-field {
+    color: rgba(0, 0, 0, 0.6);
+    font-size: 14px;
+}
+
+.direct-home-value {
+    color: rgba(0, 0, 0, 1);
+    font-size: 16px;
+}
+
+/* readonly table for OrderedBy */
+.chu-read-only-table {
+    pointer-events: none;
+}
+
+    .chu-read-only-table .mud-input input.mud-input-root,
+    .chu-read-only-table div.mud-input-slot.mud-input-root {
+        opacity: 0.8;
+    }
+
+.chu-direct-check .mud-checkbox {
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-right: 6px;
+    margin-left: 0;
+}
+
+.chu-direct-check .mud-icon-button {
+    padding: 6px;
+}
+
+.chu-till-info .row {
+    --bs-gutter-x: 0;
+}
+
+@media (max-width: 768px) {
+    .product-image {
+        margin-right: 0;
+        margin-bottom: 10px;
+    }
+}

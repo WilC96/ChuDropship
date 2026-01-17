@@ -1,0 +1,156 @@
+﻿.chu-ot-flex-container {
+    display: flex;
+    justify-content: center;
+}
+
+    .chu-ot-flex-container > div {
+        margin: 0 10px 0 10px;
+    }
+
+.userInputHeader {
+    display: flex;
+    justify-content: center;
+    text-align: center;
+    width: 280px;
+    height: 100px;
+    word-wrap: normal;
+}
+
+.chu-ot-selector {
+    max-width: 85px;
+    min-width: 75px;
+    padding: 0 0 10px 0;
+}
+
+.chu-ot-button {
+    margin: 10px 0;
+    padding: 10px;
+    width: 90%;
+}
+
+.locationOpeningTimesContainer {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    width: 100%;
+}
+
+
+.locationOpeningTimesUserInputContainerHOinit {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 325px;
+    max-width: 335px;
+}
+
+.locationOpeningTimesUserInputContainerHO {
+    display: flex;
+    justify-content: center;
+    flex-direction: column;
+    width: 100%;
+    min-width: 325px;
+    max-width: 335px;
+}
+
+.locationOpeningTimesUserInputContainer {
+    display: flex;
+    justify-content: center;
+    flex-direction: column;
+    width: 100%;
+    min-width: 325px;
+    max-width: 335px;
+}
+
+.locationOpeningTimesOnlyGreyBoxContainerHOinit {
+    margin-top: 10px;
+    height: 153px;
+    background-color: #f7f7f7;
+    border: 1px solid rgba(196,200,202,.7);
+    border-top: 2px solid rgb(26, 25, 21)
+}
+
+.locationOpeningTimesOnlyGreyBoxContainerHO {
+    margin-top: 10px;
+    height: 410px;
+    background-color: #f7f7f7;
+    border: 1px solid rgba(196,200,202,.7);
+    border-top: 2px solid rgb(26, 25, 21)
+}
+
+.locationOpeningTimesOnlyGreyBoxContainer {
+    margin-top: 10px;
+    height: 302px;
+    background-color: #f7f7f7;
+    border: 1px solid rgba(196,200,202,.7);
+    border-top: 2px solid rgb(26, 25, 21)
+}
+
+
+.openingTimesContainer {
+    padding-left: 15px;
+    width: 620px;
+}
+
+@keyframes gradientAnimation {
+    0% {
+        background-position: 0% 50%;
+    }
+
+    100% {
+        background-position: 100% 50%;
+    }
+}
+
+.gradient-alert {
+    background: linear-gradient(to right, #FFB566, #C4915D);
+    background-size: 200% auto;
+    animation: gradientAnimation 2s infinite alternate;
+}
+
+/*If device width is less than or equal to ...px, then do*/
+@media only screen and (max-width: 958px) {
+
+    .userInputHeader {
+        display: flex;
+        justify-content: center;
+        text-align: center;
+        width: 400px;
+        height: 100px;
+        word-wrap: normal;
+    }
+
+    .locationOpeningTimesContainer {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-around;
+    }
+
+    .locationOpeningTimesOnlyGreyBoxContainerHO {
+        height: 415px;
+    }
+
+    .locationOpeningTimesOnlyGreyBoxContainer {
+        height: 308px;
+    }
+
+    .locationOpeningTimesContainer .locationOpeningTimesUserInputContainerHO {
+        width: 100%;
+        max-width: 560px;
+        height: 485px;
+        justify-content: space-between;
+    }
+
+    .locationOpeningTimesContainer .locationOpeningTimesUserInputContainer {
+        width: 100%;
+        max-width: 560px;
+        height: 374px;
+        justify-content: space-between;
+    }
+
+    .locationOpeningTimesContainer .openingTimesContainer {
+        width: 100%;
+        max-width: 560px;
+        padding: 0 0 0 0;
+    }
+}

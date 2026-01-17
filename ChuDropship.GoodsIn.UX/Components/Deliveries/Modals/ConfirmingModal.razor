@@ -1,0 +1,66 @@
+@using Serilog;
+@using System.Diagnostics;
+@inherits BaseCompClass
+
+<MudDialog>
+    <DialogContent>
+        <div class="text-center">
+            <h3>Thank you, @(DeliverySummary.Header is not null ? DeliverySummary.Header.ConfWho : IfDeliverySummaryNull)</h3>
+
+            <p>Please wait while we save your delivery confirmation details.</p>
+        </div>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [CascadingParameter] MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Inject]
+    public BL.IDeliveryConfirmation DeliveryConfirmation { get; set; } = default!;
+
+    [Parameter]
+    public Entities.Deliveries.ConfirmationSummaryDTO DeliverySummary { get; set; } = default!;
+
+    private string IfDeliverySummaryNull = "";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                var stopwatch = Stopwatch.StartNew();
+
+                LogDeliveryConfirmation();
+
+                Entities.Deliveries.ConfirmationResult result = await DeliveryConfirmation.ConfirmDeliveryAsync(DeliverySummary, _cts.Token);
+
+                stopwatch.Stop();
+
+                if (stopwatch.ElapsedMilliseconds < 500)
+                {
+                    await Task.Delay((int)(500 - stopwatch.ElapsedMilliseconds));
+                }
+
+                MudDialog.Close(DialogResult.Ok<Entities.Deliveries.ConfirmationResult>(result));
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "An error occured when confirming a delivery.");
+
+                Entities.Deliveries.ConfirmationResult newResultWithError = new();
+                newResultWithError.AddErrorMessage("An error occured when confirming a delivery.");
+
+                MudDialog.Close(DialogResult.Ok<Entities.Deliveries.ConfirmationResult>(newResultWithError));
+            }
+        }
+    }
+
+    private void LogDeliveryConfirmation()
+    {
+        var branch = !string.IsNullOrEmpty(DeliverySummary?.Header?.Branch) ? DeliverySummary.Header.Branch : "unknown";
+        var site = !string.IsNullOrEmpty(DeliverySummary?.Header?.Site) ? DeliverySummary.Header.Site : "unknown";
+
+        Log.Information($"Delivery Checker - Delivery Confirmed by Branch: {branch.Trim()}, Site: {site.Trim()}.");
+    }
+}

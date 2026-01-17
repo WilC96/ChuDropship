@@ -1,0 +1,153 @@
+@using Serilog;
+@using global::Shared.Model.DTOs.ISM
+@using global::Shared.Model.DTOs.NewDirect;
+@using global::Shared.StateContainers.UserInfo;
+@inherits BaseCompClass
+
+@if (IsLoading)
+{
+    <div style="padding-top:6px">
+        <MudSkeleton SkeletonType="SkeletonType.Rectangle" Width="100%" Height="31px" />
+    </div>
+}
+else
+{
+    <div class="chu-deliverto-selector">
+        <MudSelect @bind-Value="PreselectValue" Style="background-color:white;width:100%;"
+                   Dense="true"
+                   Disabled="@(_userInfoService.IsBranch)"
+                   Class="center-mud-dropdown"
+                   SelectedValuesChanged="OnSelectionMud"
+                   Variant="Variant.Outlined"
+                   T="string"
+                   MaxHeight="280"
+                   Placeholder="Select Deliver From"
+                   AnchorOrigin="Origin.BottomCenter">
+            @if (DeliveryPicklistParam.AllDeliveryAddresses.Any())
+            {
+                if (CurrentAddress is not null)
+                {
+                    <MudSelectItem T="string"
+                                   Value="@(CurrentAddress.Label)">
+                        <div style="display: flex; align-items: center;">
+                            <p style="font-weight: bold; margin-bottom: 0;">Here:&nbsp;</p>
+                            <span>@HereLabel (@CurrentAddress.Code)</span>
+                        </div>
+                    </MudSelectItem>
+                }
+
+                <div class="chu-select-header">
+                    <MudSelectItem T="string">
+                        <p style="font-weight: bold; margin-bottom: 0;">Branches</p>
+                    </MudSelectItem>
+                </div>
+
+                foreach (var deliverTo in DeliveryPicklistParam.AllDeliveryAddresses.Where(b => b.Code != "100").OrderBy(b => b.Label))
+                {
+                    <MudSelectItem T="string"
+                                   Value="@deliverTo.Label">
+                        <div class="chu-deliverto-branch">
+                            @deliverTo.Label (@deliverTo.Code)
+                        </div>
+                    </MudSelectItem>
+                }
+            }
+        </MudSelect>
+    </div>
+}
+
+@code {
+
+    [CascadingParameter(Name = "DeliveryPicklistParam")]
+    public IsmDeliveryAddressesParameter DeliveryPicklistParam { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback<DirectStoreAddressDto?> OnDeliverFromSelected { get; set; }
+
+    [Inject]
+    private UserInfoStateService _userInfoService { get; set; } = default!;
+
+    public DirectStoreAddressDto? CurrentAddress { get; set; }
+
+    public string? PreselectValue { get; set; }
+    private string? HereLabel { get; set; }
+
+    private bool IsLoading = true;
+    private bool HasInitialized = false;
+
+    protected override void OnInitialized()
+    {
+        IsLoading = true;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!HasInitialized && (DeliveryPicklistParam?.AllDeliveryAddresses.Any() ?? false))
+        {
+            HasInitialized = true;
+
+            DirectStoreAddressDto? myLocation = null;
+
+            if (!_userInfoService.IsBranch)
+            {
+                myLocation = DeliveryPicklistParam.AllDeliveryAddresses
+                    .FirstOrDefault(b => b?.Label?.Equals("Chu Warehouse", StringComparison.InvariantCultureIgnoreCase) ?? false);
+            }
+            else
+            {
+                if (!string.IsNullOrEmpty(_userInfoService.BranchName))
+                {
+                    myLocation = DeliveryPicklistParam.AllDeliveryAddresses
+                        .FirstOrDefault(b => b?.Label?.Contains(_userInfoService.BranchName, StringComparison.InvariantCultureIgnoreCase) ?? false);
+                }
+            }
+
+            if (myLocation is not null)
+            {
+                CurrentAddress = myLocation;
+
+                HereLabel = CurrentAddress.Label;
+
+                if (CurrentAddress?.Label?.Contains("Warehouse", StringComparison.InvariantCultureIgnoreCase) ?? false)
+                {
+                    HereLabel = "Head Office";
+                }
+            }
+
+            string? labelToPreselect = !string.IsNullOrEmpty(DeliveryPicklistParam.DeliverFromCodeSaved)
+                ? DeliveryPicklistParam.AllDeliveryAddresses
+                    .FirstOrDefault(b => b?.Code?.Contains(DeliveryPicklistParam.DeliverFromCodeSaved.Equals("KILNFARM", StringComparison.InvariantCultureIgnoreCase) ? "100" : DeliveryPicklistParam.DeliverFromCodeSaved, StringComparison.InvariantCultureIgnoreCase) ?? false)?.Label
+                : CurrentAddress?.Label;
+
+            if (!string.IsNullOrEmpty(labelToPreselect))
+            {
+                await ApplyPreselectValue(labelToPreselect);
+            }
+
+            IsLoading = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public async Task OnSelectionMud(IEnumerable<string> values)
+    {
+        if (!values.Any())
+        {
+            return;
+        }
+
+        string addressLabel = values.First();
+
+        DirectStoreAddressDto? selectedStore = DeliveryPicklistParam.AllDeliveryAddresses.FirstOrDefault(b => b?.Label?.Equals(addressLabel, StringComparison.InvariantCultureIgnoreCase) ?? false);
+
+        await InvokeAsync(async () => await OnDeliverFromSelected.InvokeAsync(selectedStore));
+    }
+
+    public async Task ApplyPreselectValue(string value)
+    {
+        PreselectValue = value;
+
+        IEnumerable<string> singleStringCollection = new List<string> { value };
+        await OnSelectionMud(singleStringCollection);
+    }
+}

@@ -1,0 +1,141 @@
+@page "/admin"
+@using ChuDropship.GoodsIn.BL;
+@using ChuDropship.GoodsIn.Entities.Deliveries;
+@using ChuDropship.GoodsIn.UX.Components.Deliveries.Modals;
+@attribute [Authorize(Policy = "IsSystemsUser")]
+@inherits BaseCompClass
+
+<h3>Admin</h3>
+
+<p>A place to see all orders and allow re-submission to interlink to write to Midas.</p>
+
+<MudDataGrid T="DeliveryDTO" Items="@Elements" Filterable="true" FilterMode="@_filterMode" FilterCaseSensitivity="@_caseSensitivity">
+    <Columns>
+        <HierarchyColumn T="DeliveryDTO" />
+        <PropertyColumn Property="x => x!.DespatchHeaderId" Title="Id" Filterable="false" />
+        <PropertyColumn Property="x => x!.TranDateTime" Title="Despatch Date" />
+        <PropertyColumn Property="x => x!.DespatchRef" />
+        <PropertyColumn Property="x => x!.Site" />
+        <PropertyColumn Property="x => x!.Branch" />
+        <PropertyColumn Property="x => x!.PickNumber" />
+        <PropertyColumn Property="x => x!.IsConfirmed" />
+        <TemplateColumn CellClass="d-flex justify-end">
+            <CellTemplate>
+                @* <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Upload" OnClick="@(async () => await ResubmitToInterlink(context.Item!))" Title="Resubmit to Interlink" /> *@
+            </CellTemplate>
+        </TemplateColumn>
+    </Columns>
+    <ChildRowContent>
+        @if (context.Item.IsConfirmed)
+        {
+            <MudSimpleTable Style="overflow-x:auto;" Dense="true" Striped="true" Bordered="true">
+                <thead>
+                    <tr>
+                        <th>ConfSite</th>
+                        <th>ConfWho</th>
+                        <th>ConfDateTime</th>
+                        <th>Expected Qty</th>
+                        <th>Expected Cost</th>
+                        <th>Confirmed Qty</th>
+                        <th>Confirmed Cost</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>
+                            @context.Item.ConfSite
+                        </td>
+                        <td>
+                            @context.Item.ConfWho
+                        </td>
+                        <td>
+                            @context.Item.ConfDateTime?.ToString("g")
+                        </td>
+                        <td>
+                            @context.Item.TotalExpectedQty
+                        </td>
+                        <td>
+                            @context.Item.TotalExpectedCost?.ToString("C")
+                        </td>
+                        <td>
+                            @context.Item.TotalConfirmedQty
+                        </td>
+                        <td>
+                            @context.Item.TotalConfirmedCost?.ToString("C")
+                        </td>
+                    </tr>
+                </tbody>
+            </MudSimpleTable>
+        }
+        else
+        {
+            <p>@(context.Item.DespatchRef) Delivery not confirmed yet.</p>
+        }
+    </ChildRowContent>
+    <PagerContent>
+        <MudDataGridPager T="DeliveryDTO" />
+    </PagerContent>
+</MudDataGrid>
+
+@code {
+    [Inject]
+    public IDespatches? DespatchService { get; set; }
+
+    [Inject]
+    public IDeliveryConfirmation? DeliveryConfirmation { get; set; }
+
+    [Inject]
+    public IDialogService? DialogService { get; set; }
+
+    IEnumerable<DeliveryDTO> Elements = new List<DeliveryDTO>();
+    DataGridFilterMode _filterMode = DataGridFilterMode.ColumnFilterMenu;
+    DataGridFilterCaseSensitivity _caseSensitivity = DataGridFilterCaseSensitivity.CaseInsensitive;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (DespatchService != null)
+        {
+            Elements = await DespatchService.GetDeliveryDtoListAsync(_cts.Token);
+        }
+    }
+
+    // public async Task ResubmitToInterlink(DeliveryDTO delivery)
+    // {
+    //     // Can't resubmit a non-confirmed delivery
+    //     if (!delivery.IsConfirmed || DespatchService == null || DeliveryConfirmation == null) return;
+
+    //     // Modal Check... Are you sure...
+    //     bool resubmitPrompt = await PromptUser(delivery.DespatchRef!);
+
+    //     if (!resubmitPrompt) return;
+
+    //     // Get details for re-submission
+    //     DespatchHeader? header = await DespatchService.GetDespatchByIdAsync(delivery.DespatchHeaderId, _cts.Token);
+    //     List<DespatchLineDto> lines = await DespatchService.GetDespatchLineDtosAsync(delivery.DespatchRef!, _cts.Token);
+
+    //     // Null reference protection
+    //     if (header == null || !lines.Any()) return;
+
+    //     ConfirmationSummaryDTO summary = new ConfirmationSummaryDTO(header, lines);
+
+    //     // Send to interlink
+    //     await DeliveryConfirmation.SubmitToInterlink(summary, _cts.Token);
+    // }
+
+
+    private async Task<Boolean> PromptUser(string despatchRef)
+    {
+        if (DialogService == null) return false;
+
+        var parameters = new DialogParameters();
+        parameters.Add("ContentText", $"Are you sure you want to resubmit {despatchRef} to Interlink?");
+
+        var options = new DialogOptions() { CloseButton = true, MaxWidth = MaxWidth.ExtraSmall };
+
+        var dialog = DialogService.Show<AreYouSure>("Resubmit", parameters, options);
+
+        var response = await dialog.Result;
+
+        return response?.Canceled == false;
+    }
+}

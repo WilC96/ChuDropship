@@ -1,0 +1,440 @@
+@using ChuDropship.Client.Interlink;
+@using ChuDropship.CustomerHistory.BL;
+@using Serilog;
+@using System.Globalization;
+@using System.Text.Json;
+@using global::Shared.Model.DTOs.CustomerHistory;
+@using global::Shared.Model.DTOs.StockEnquiry;
+@using global::Shared.Model.Interlink.CustomerHistory;
+@inherits BaseCompClass
+
+<head>
+    <link href="css/components/customer.History.css" rel="stylesheet" />
+</head>
+
+<MudDialog Gutters="false">
+    <TitleContent>
+        <div class="d-flex justify-content-between align-items-center">
+            <MudText Typo="Typo.h5">Customer Details</MudText>
+            <div style="display: flex; align-items: flex-start;">
+                <MudButtonGroup Style="padding-top: 2px" Size="Size.Large" DropShadow="false" Variant="Variant.Text">
+                    <MudIconButton OnClick="ScrollTop" Icon="@Icons.Material.Filled.VerticalAlignTop" Size="Size.Large"></MudIconButton>
+                    <MudIconButton OnClick="ScrollUp" Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Large"></MudIconButton>
+                    <MudIconButton OnClick="ScrollDown" Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Large"></MudIconButton>
+                    <MudIconButton OnClick="ScrollBottom" Icon="@Icons.Material.Filled.VerticalAlignBottom" Size="Size.Large"></MudIconButton>
+                </MudButtonGroup>
+                <MudIconButton Class="dc-report-missing-close ml-4" Icon="@Icons.Material.Filled.Clear" Size="Size.Large" Color="Color.Dark" OnClick="Cancel" />
+            </div>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <MudContainer Style="max-height: calc(100vh - 160px); overflow-y: auto">
+            @if (IsLoading)
+            {
+                <div>
+                    <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-7" />
+                </div>
+            }
+            else
+            {
+                if (NoResults || CustomerProfile is null)
+                {
+                    <MudText Typo="Typo.subtitle1" Style="white-space:nowrap;padding-bottom:5px">
+                        Customer with reference @CustomerRef has not placed any orders
+                    </MudText>
+                }
+                else
+                {
+                    <MudPaper Elevation="1" Square="true">
+                        <div class="py-2 px-4">
+                            <h5>
+                                @CustomerProfile.CustomerNameAndReference
+                            </h5>
+
+                            <div class="customer-profile d-flex pt-1" style="align-items: flex-start">
+                                <div class="row pr-4">
+                                    <div class="d-flex justify-content-between col-12">
+                                        <div class="d-flex flex-column align-items-center">
+                                            <p class="custom-text" style="padding-bottom: 1px; white-space: nowrap">Sales</p>
+
+                                            <MudChip T="string" Variant="Variant.Text" Label="true" Color="Color.Success">
+                                                <MudText Typo="Typo.body1">@CustomerProfile.Sales </MudText>
+                                            </MudChip>
+                                        </div>
+
+                                        <div class="d-flex flex-column align-items-center">
+                                            <p class="custom-text" style="padding-bottom: 1px; white-space: nowrap">Total Spend</p>
+
+                                            <MudChip T="string" Variant="Variant.Text" Label="true" Color="Color.Info">
+                                                <MudText Typo="Typo.body1">@CustomerProfile.TotalSpend </MudText>
+                                            </MudChip>
+                                        </div>
+
+                                        <div class="d-flex flex-column align-items-center">
+                                            <p class="custom-text" style="padding-bottom: 1px; white-space: nowrap">Refunds</p>
+
+                                            <MudChip T="string" Variant="Variant.Text" Label="true" Color="Color.Error">
+                                                <MudText Typo="Typo.body1">@CustomerProfile.Refunds </MudText>
+                                            </MudChip>
+                                        </div>
+                                    </div>
+                                    <div class="row col-12">
+                                        @if (SpendingBarMax.HasValue && SpendingBarValue.HasValue)
+                                        {
+                                            <div class="spending-bar col-12 px-1">
+                                                <MudProgressLinear Color="Color.Success" Max="@((double)SpendingBarMax)" Value="@((double)SpendingBarValue)" Class="mt-1 mb-2" />
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+
+                                <div class="row">
+                                    @if (!string.IsNullOrEmpty(CustomerProfile.Address))
+                                    {
+                                        <div class="pr-6 pb-3 col-auto">
+                                            <div class="custom-container">
+                                                <div class="custom-icon">
+                                                    <MudIcon Icon="@Icons.Material.Filled.PersonPinCircle" Size="Size.Large" />
+                                                </div>
+                                                <div>
+                                                    <p class="custom-text">Address</p>
+                                                    <MudText Style="padding-bottom: 2px;" Typo="Typo.body1">@CustomerProfile.Address</MudText>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    }
+
+                                    <div class="pr-6 pb-3 col-auto">
+                                        <div class="custom-container">
+                                            <div class="custom-icon">
+                                                <MudIcon Icon="@Icons.Material.Filled.Phone" Size="Size.Large" />
+                                            </div>
+                                            <div>
+                                                <p class="custom-text">Tel</p>
+                                                <MudText Style="padding-bottom: 2px;" Typo="Typo.body1">@CustomerProfile.Tele</MudText>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="pr-6 pb-3 col-auto">
+                                        <div class="custom-container">
+                                            <div class="custom-icon">
+                                                <MudIcon Icon="@Icons.Material.Filled.FirstPage" Size="Size.Large" />
+                                            </div>
+                                            <div>
+                                                <p class="custom-text">First Order</p>
+                                                <MudText Style="padding-bottom: 2px;" Typo="Typo.body1">@CustomerProfile.FirstOrder</MudText>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="pr-6 pb-3 col-auto">
+                                        <div class="custom-container">
+                                            <div class="custom-icon">
+                                                <MudIcon Icon="@Icons.Material.Filled.LastPage" Size="Size.Large" />
+                                            </div>
+                                            <div>
+                                                <p class="custom-text">Last Order</p>
+                                                <MudText Style="padding-bottom: 2px;" Typo="Typo.body1">@CustomerProfile.LastOrder</MudText>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="pb-3 col-auto">
+                                        <div class="custom-container">
+                                            <div class="custom-icon">
+                                                <MudIcon Icon="@Icons.Material.Filled.Loyalty" Size="Size.Large" />
+                                            </div>
+                                            <div>
+                                                <p class="custom-text">Customer For</p>
+                                                <MudText Style="padding-bottom: 2px;" Typo="Typo.body1">@CustomerProfile.CustomerFor</MudText>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </MudPaper>
+
+
+                    @if (CustomerOrderDetails is not null && CustomerOrderDetails.Any())
+                    {
+                        <MudTable Class="my-5" Elevation="1" Items="@CustomerOrderDetails" Dense="true"
+                                  RowsPerPage="25"
+                                  Square="true"
+                                  Bordered="true"
+                                  Hover="true"
+                                  ReadOnly="true"
+                                  SortLabel="Sort By"
+                                  Striped="true"
+                                  Filter="new Func<CustomerOrderUsingDateTime, bool>(FilterFunc)"
+                                  OnRowClick="RowClickEvent"
+                                  RowStyleFunc="RowStyleFunc"
+                                  T="CustomerOrderUsingDateTime">
+                            <ToolBarContent>
+                                <MudText Typo="Typo.h6">Orders (@CustomerOrderDetails.Count())</MudText>
+                                <MudSpacer />
+                                <MudTextField @bind-Value="@FilterResultsString"
+                                              Immediate="true"
+                                              Placeholder="Filter Results"
+                                              Adornment="Adornment.Start"
+                                              AdornmentIcon="@Icons.Material.Filled.Search"
+                                              IconSize="Size.Medium"
+                                              Class="mt-0 pt-0"></MudTextField>
+                                <MudSpacer />
+                            </ToolBarContent>
+                            <ColGroup>
+                                <col />
+                                <col />
+                                <col />
+                                <col />
+                                <col />
+                                <col />
+                                <col />
+                                <col />
+                            </ColGroup>
+                            <HeaderContent>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel InitialDirection="SortDirection.Descending" SortBy="new Func<CustomerOrderUsingDateTime, object>(x=>x.OrderDate!)">Order Date</MudTableSortLabel></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<CustomerOrderUsingDateTime, object>(x=>x.Channel!)">Channel</MudTableSortLabel></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<CustomerOrderUsingDateTime, object>(x=>x.TransRef!)">Trans Ref</MudTableSortLabel></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<CustomerOrderUsingDateTime, object>(x=>x.Sku!)">Sku</MudTableSortLabel></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<CustomerOrderUsingDateTime, object>(x=>x.SkuDesc!)">Product</MudTableSortLabel></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<CustomerOrderUsingDateTime, object>(x=>x.Qty!)">Quantity</MudTableSortLabel></MudTh>
+                                <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<CustomerOrderUsingDateTime, object>(x=>x.LineValue!)">Value</MudTableSortLabel></MudTh>
+                                <MudTh>Search</MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd>
+                                    @(context!.OrderDate.HasValue ? context!.OrderDate.Value.ToString("dd/MM/yy") : "N/A")
+                                </MudTd>
+                                <MudTd>
+                                    @context!.Channel
+                                </MudTd>
+                                <MudTd>
+                                    @context!.TransRef
+                                </MudTd>
+                                <MudTd>
+                                    @context!.Sku
+                                </MudTd>
+                                <MudTd>
+                                    @context!.SkuDesc
+                                </MudTd>
+                                <MudTd>
+                                    @context!.Qty
+                                </MudTd>
+                                <MudTd>
+                                    @context!.LineValue
+                                </MudTd>
+                                <MudTd>
+                                    <MudIconButton Icon="@Icons.Material.Filled.Search" Color="Color.Info" OnClick="() => VisitProduct(context)">View</MudIconButton>
+                                </MudTd>
+                            </RowTemplate>
+                            <PagerContent>
+                                <MudTablePager />
+                            </PagerContent>
+                        </MudTable>
+                    }
+                }
+            }
+        </MudContainer>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Inject]
+    public IJSRuntime? _js { get; set; }
+
+    [Inject]
+    public ISnackbar _snackbar { get; set; } = default!;
+
+    [Inject]
+    public NavigationManager _navigationManager { get; set; } = default!;
+
+    [Inject]
+    private IInterlinkClient _interlinkClient { get; set; } = default!;
+
+    [Inject]
+    private ICustomerDetailsService _customerDetailsService { get; set; } = default!;
+
+    [Parameter]
+    public string? CustomerRef { get; set; } = null;
+
+    private StockSearchModelLooseDto StockQuerySearchModelLoose = new();
+
+    private CustomerHistoryProfile? CustomerProfile { get; set; }
+    private List<CustomerOrderUsingDateTime>? CustomerOrderDetails { get; set; }
+
+    private string FilterResultsString = "";
+
+    private bool IsLoading { get; set; }
+    private bool NoResults { get; set; } = false;
+
+    private double? SpendingBarMax { get; set; }
+    private double? SpendingBarValue { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        IsLoading = true;
+        StateHasChanged();
+
+        if (!string.IsNullOrEmpty(CustomerRef))
+        {
+            var customerOrderDetailsResponse = await _interlinkClient.GetCustomerOrdersAsync(CustomerRef, _cts.Token);
+
+            if (customerOrderDetailsResponse?.CustomerDetailsResponseFirstChild?.CustomerDetailsResponseSecondChild?.TtOutputRow is not null)
+            {
+                var outputAll = customerOrderDetailsResponse.CustomerDetailsResponseFirstChild.CustomerDetailsResponseSecondChild.TtOutputRow;
+
+                var customerPersonalDetails = outputAll
+                        .Where(c => !string.IsNullOrEmpty(c.Seq))
+                        .FirstOrDefault(c => c.Seq!.Equals("0000000"));
+
+                CustomerOrderDetails = outputAll
+                    .Where(o => o.Seq is not null && !o.Seq.Equals("0000000"))
+                    .Select(o => new CustomerOrderUsingDateTime
+                        {
+                            OrderDate = DateTime.TryParseExact(o.OrderDate, "dd/MM/yy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate)
+                                                ? (DateTime?)parsedDate
+                                                : (DateTime?)null,
+                            Channel = o.Channel ?? "N/A",
+                            TransRef = o.TransRef ?? "N/A",
+                            Sku = o.Sku ?? "N/A",
+                            SkuDesc = o.SkuDesc ?? "N/A",
+                            Qty = o.Qty ?? "N/A",
+                            LineValue = o.LineValue ?? "N/A"
+                        })
+                    .ToList();
+
+                if (customerPersonalDetails is not null)
+                {
+                    CustomerProfile = _customerDetailsService.MapCustomerDetailsFromInterlinkToDto(customerPersonalDetails);
+                }
+
+                if (CustomerProfile is null || string.IsNullOrEmpty(CustomerProfile.CustomerNameAndReference))
+                {
+                    NoResults = true;
+                }
+            }
+        }
+
+        HandleSpendingBarValues();
+        IsLoading = false;
+        StateHasChanged();
+    }
+
+    protected void VisitProduct(CustomerOrderUsingDateTime skippedItems)
+    {
+        if (string.IsNullOrEmpty(skippedItems.Sku))
+        {
+            return;
+        }
+
+        StockQuerySearchModelLoose.StockSearchQuery = skippedItems.Sku.Replace("-", "");
+        string modelJson = JsonSerializer.Serialize(StockQuerySearchModelLoose);
+
+        string encodedModelJson = Uri.EscapeDataString(modelJson);
+        string url = $"./Stock-enquiry/Home?model={encodedModelJson}";
+        _navigationManager.NavigateTo(url);
+        if (!string.IsNullOrEmpty(StockQuerySearchModelLoose.StockSearchQuery))
+        {
+            StockQuerySearchModelLoose = new();
+        }
+    }
+
+    private bool FilterFunc(CustomerOrderUsingDateTime element) => FilterFuncSearch(element, FilterResultsString);
+
+    private bool FilterFuncSearch(CustomerOrderUsingDateTime element, string filterResults)
+    {
+        bool returnProduct = false;
+
+        if (element.OrderDate is not null && element.OrderDate.ToString()!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.Channel!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.TransRef!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.Sku!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.SkuDesc!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.Qty!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.LineValue!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+
+        return returnProduct;
+    }
+
+    private void HandleSpendingBarValues()
+    {
+        if (double.TryParse(CustomerProfile?.Sales?.Replace("£", "").Trim(), NumberStyles.Currency, CultureInfo.InvariantCulture, out var sales))
+        {
+            SpendingBarMax = sales;
+        }
+
+        if (double.TryParse(CustomerProfile?.Refunds?.Replace("£", "").Replace("-", "").Trim(), NumberStyles.Currency, CultureInfo.InvariantCulture, out var refunds) && SpendingBarMax.HasValue)
+        {
+            if (Math.Abs(refunds) == 0.0)
+            {
+                SpendingBarValue = SpendingBarMax;
+            }
+            else if (SpendingBarMax > refunds)
+            {
+                SpendingBarValue = SpendingBarMax - refunds;
+            }
+            else if (SpendingBarMax == refunds)
+            {
+                SpendingBarValue = 0;
+            }
+        }
+    }
+
+    private string? RowStyleFunc(CustomerOrderUsingDateTime order, int index)
+    {
+        if (order.Qty is not null && order.Qty.Contains("-"))
+        {
+            return "background-color: rgba(255,152,0, 0.4)";
+        }
+        return null;
+    }
+
+    private async Task ScrollUp() => await ScrollTable("up");
+
+    private async Task ScrollDown() => await ScrollTable("down");
+
+    private async Task ScrollTop() => await ScrollTable("top");
+
+    private async Task ScrollBottom() => await ScrollTable("bottom");
+
+    private async Task ScrollTable(string direction)
+    {
+        if (_js is not null)
+        {
+            await _js.InvokeVoidAsync("scrollTable", direction, ".mud-container");
+        }
+    }
+
+    private void RowClickEvent(TableRowClickEventArgs<CustomerOrderUsingDateTime> customerOrder)
+    {
+        // Do nothing to disable row clicks and override default
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

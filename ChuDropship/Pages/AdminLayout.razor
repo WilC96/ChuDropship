@@ -1,0 +1,13 @@
+@layout MainLayout
+@inherits LayoutComponentBase
+
+<AuthorizeView Policy="IsSystemsUser">
+    <Authorized>
+        @Body
+    </Authorized>
+    <NotAuthorized>
+        <h2>Unauthorised</h2>
+        <p>You're not allowed to view this page.</p>
+        <p>Please speak to your manager if you need access to this page.</p>
+    </NotAuthorized>
+</AuthorizeView>

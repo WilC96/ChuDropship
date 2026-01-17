@@ -1,0 +1,16 @@
+<MudDialog>
+    <DialogContent>
+        Raise product to Direct anyway?
+    </DialogContent>
+    <DialogActions>
+        <MudButton Size="Size.Large" Color="Color.Error" OnClick="Cancel">No</MudButton>
+        <MudButton Size="Size.Large" Color="Color.Success" OnClick="Submit">Yes</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] MudDialogInstance MudDialog { get; set; }
+
+    void Submit() => MudDialog.Close(DialogResult.Ok(true));
+    void Cancel() => MudDialog.Cancel();
+}

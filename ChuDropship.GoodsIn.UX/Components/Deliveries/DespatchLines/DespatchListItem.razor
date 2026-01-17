@@ -1,0 +1,355 @@
+@using System.Diagnostics;
+@using System.Timers;
+@using ChuDropship.GoodsIn.BL;
+@using Serilog;
+
+@implements IDisposable
+
+@if (Showable && Line is not null && Line.DespatchLine is not null)
+{
+    @if (!IsReadOnly)
+    {
+        <input type="number"
+        @bind="@Line.DespatchLine.QtyConfirmed"
+        @bind:event="oninput"
+               min="0" max="99"
+        @onchange="QtyChangedAsync"
+        @onfocusin="OnFocusChanged"
+        @onfocusout="OnFocusChanged"
+               disabled="@IsDisabled"
+               class="form-control form-control-sm" />
+    }
+    else
+    {
+        <tr class="@(RowClass)">
+            @if (IsLoading)
+            {
+                <td colspan="4" class="text-center">
+                    Loading line data
+                </td>
+            }
+            else if (Line == null || Line.DespatchLine == null)
+            {
+                <td colspan="4" class="text-center">
+                    Line data is null
+                </td>
+            }
+            else
+            {
+                <td class="align-middle">
+                    @(Line.Product?.ProductName ?? "Unknown")
+                </td>
+                <td class="align-middle">
+                    @(Line.Product?.SKU ?? Line.DespatchLine.ProductId)
+                </td>
+                <td class="text-center align-middle">
+                    @Line.DespatchLine.QtyDelivered
+                </td>
+                <td class="text-center">
+                    <span class="@QtyConfirmedBadge">
+                        @QtyConfirmed
+                    </span>
+                </td>
+            }
+        </tr>
+    }
+}
+
+@code {
+    [CascadingParameter]
+    public DespatchDetails DespatchDetails { get; set; } = default!;
+
+    [CascadingParameter(Name = "DespatchLine")]
+    public Entities.Deliveries.DespatchLineDto? Line { get; set; }
+
+    [CascadingParameter(Name = "StopwatchCancellationTokenSource")]
+    public CancellationTokenSource? StopwatchCancellationTokenSource { get; set; }
+
+    [Parameter]
+    public EventCallback OnNewDiscrepancyItem { get; set; }
+
+    [Parameter]
+    public EventCallback OnQtyChanged { get; set; }
+
+    [Inject]
+    private IDespatches? _despatches { get; set; }
+
+    [Inject]
+    public ISnackbar _snackbar { get; set; } = default!;
+
+    [Inject]
+    public NavigationManager? _navigationManager { get; set; }
+
+    [Inject]
+    private ProductTableMediatorService? _mediator { get; set; }
+
+    public Int32 QtyConfirmed => Line?.DespatchLine?.QtyConfirmed ?? -5;
+
+    public Boolean IsReadOnly => DespatchDetails.IsReadOnly;
+    public String ConfirmedClass { get; set; } = string.Empty;
+    public String RowClass { get; set; } = string.Empty;
+    public String QtyConfirmedBadge { get; set; } = default!;
+    private Int32? LoadedId = null;
+    private bool IsLoading = true;
+    private bool IsDisabled { get; set; } = false;
+    private bool Showable = true;
+    private bool UpdateEnable { get; set; } = false;
+
+    private bool MonitorCancellationRunning { get; set; }
+    private bool IsNavigationEnabled { get; set; } = true;
+
+    private Timer ApiCallTimer { get; set; } = default!;
+
+    private int? PreviousQtyConfirmed { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!IsReadOnly)
+        {
+            ApiCallTimer = new Timer(3000);
+            ApiCallTimer.Enabled = false;
+            ApiCallTimer.AutoReset = false;
+            ApiCallTimer.Elapsed += async (sender, e) => await UpdateDespatchLineAsync();
+        }
+
+        if (_mediator is not null)
+        {
+            _mediator.StopUpdatesRequested += HandleStopUpdatesRequested;
+        }
+
+        if (_navigationManager is not null)
+        {
+            _navigationManager.LocationChanged += async (sender, e) => await  HandleLocationChanged(sender, e);
+        }
+
+        if (Line?.DespatchLine?.QtyDelivered == 0)
+        {
+            await OnNewDiscrepancyItem.InvokeAsync();
+        }
+
+        if (int.TryParse(Line?.DespatchLine?.QtyConfirmed?.ToString(), out int newQtyConfirmed))
+        {
+            PreviousQtyConfirmed = newQtyConfirmed;
+        }
+
+        if (Line?.DespatchLine?.QtyConfirmed >= 50)
+        {
+            Line.DespatchLine.QtyConfirmed = null;
+        }
+
+        await LoadDetailsAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender && Line.DespatchLine.Id != LoadedId)
+        {
+            await LoadDetailsAsync();
+        }
+
+        if (StopwatchCancellationTokenSource is not null)
+        {
+            if (StopwatchCancellationTokenSource.IsCancellationRequested)
+            {
+                if (ApiCallTimer.Enabled)
+                {
+                    ApiCallTimer.Stop();
+
+                    await UpdateDespatchLineAsync();
+                }
+            }
+        }
+    }
+
+    private async Task LoadDetailsAsync()
+    {
+        if (!IsLoading)
+        {
+            IsLoading = true;
+            await Task.Delay(1);
+        }
+
+        if (IsReadOnly && LoadedId != Line?.DespatchLine.Id)
+        {
+            if (IsReadOnly)
+            {
+                string classValue = "badge text-bg-";
+
+                if (QtyConfirmed == Line.DespatchLine.QtyDelivered)
+                {
+                    classValue += "success";
+                }
+                else if (QtyConfirmed == 0 && Line.DespatchLine.QtyDelivered > 0)
+                {
+                    classValue += "danger";
+                    RowClass = "table-danger";
+                }
+                else
+                {
+                    classValue += "warning";
+                    RowClass = "table-warning";
+                }
+
+                QtyConfirmedBadge = classValue;
+            }
+        }
+
+        LoadedId = Line?.DespatchLine?.Id;
+        IsLoading = false;
+        await Task.Delay(1);
+    }
+
+    private void OnFocusChanged()
+    {
+        if (Line?.DespatchLine?.QtyConfirmed >= 50)
+        {
+            Line.DespatchLine.QtyConfirmed = null;
+        }
+
+        PreviousQtyConfirmed = Line?.DespatchLine?.QtyConfirmed;
+    }
+
+    private async Task QtyChangedAsync(ChangeEventArgs e)
+    {
+        if (Line?.DespatchLine != null)
+        {
+            string? currentValueString = e?.Value?.ToString();
+
+            if ((currentValueString?.Length ?? 0) == 0)
+            {
+                await IsValidValueOnQtyChangedAsync();
+                return;
+            }
+
+            int currentValue = 51;
+            if (int.TryParse(currentValueString, out int numericValue))
+            {
+                currentValue = numericValue;
+            }
+
+            if (!string.IsNullOrEmpty(currentValueString) && currentValueString.Length >= 11 && currentValueString!.StartsWith(PreviousQtyConfirmed.ToString() ?? "") && _mediator is not null)
+            {
+                Line.DespatchLine.QtyConfirmed = PreviousQtyConfirmed;
+                IsDisabled = true;
+                await Task.Delay(1);
+
+                try
+                {
+                    _mediator.RaiseRunScanProduct(currentValueString.Substring((PreviousQtyConfirmed.ToString() ?? "").Length));
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning($"Delivery Checker - Handle scanning on Qty Confirmed Column failed: {nameof(HandleStopUpdatesRequested)}: {ex}");
+                }
+            }
+            else
+            {
+                if (currentValue <= 50)
+                {
+                    await IsValidValueOnQtyChangedAsync();
+                }
+                else
+                {
+                    Line.DespatchLine.QtyConfirmed = PreviousQtyConfirmed;
+                    _snackbar.Add("Cannot add a value exceeding 50", Severity.Warning);
+                }
+            }
+
+            IsDisabled = false;
+            await Task.Delay(1);
+        }
+    }
+
+    private async Task IsValidValueOnQtyChangedAsync()
+    {
+        await OnQtyChanged.InvokeAsync();
+        UpdateEnable = true;
+        await DespatchDetails.DespatchLineUpdated(Line);
+        Showable = Line.Show;
+
+        if (ApiCallTimer.Enabled == false)
+        {
+            ApiCallTimer.Enabled = true;
+        }
+
+        ApiCallTimer.Stop();
+        ApiCallTimer.Start();
+        PreviousQtyConfirmed = Line?.DespatchLine?.QtyConfirmed;
+    }
+
+    private void HandleStopUpdatesRequested()
+    {
+        try
+        {
+            if (ApiCallTimer is not null && ApiCallTimer.Enabled)
+            {
+                UpdateEnable = false;
+                ApiCallTimer.Enabled = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warning($"Delivery Checker - DespatchListItem error at {nameof(HandleStopUpdatesRequested)}: {ex}");
+        }
+    }
+
+    private async Task UpdateDespatchLineAsync()
+    {
+        if (!UpdateEnable)
+        {
+            return;
+        }
+
+        if (Line is not null && Line.DespatchLine is not null)
+        {
+            if (Line.DespatchLine.QtyConfirmed.HasValue)
+            {
+                if (Line.DespatchLine.QtyConfirmed <= 50)
+                {
+                    _ = _despatches is not null ? await _despatches.UpdateDeliveryLine(Line) : null;
+                }
+                else
+                {
+                    Line.DespatchLine.QtyConfirmed = null;
+                }
+            }
+            else if (Line.DespatchLine.QtyConfirmed == null)
+            {
+                Line.DespatchLine!.QtyConfirmed = null;
+                _ = _despatches is not null ? await _despatches.UpdateDeliveryLine(Line) : null;
+            }
+        }
+
+        UpdateEnable = false;
+        ApiCallTimer.Enabled = false;
+    }
+
+    private async Task HandleLocationChanged(object? sender, LocationChangedEventArgs e) => await UpdateDespatchLineAsync();
+
+    public void Dispose()
+    {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            if (_mediator != null)
+            {
+                _mediator.StopUpdatesRequested -= HandleStopUpdatesRequested;
+            }
+
+            if (_navigationManager != null)
+            {
+                _navigationManager.LocationChanged -= async (sender, e) => await HandleLocationChanged(sender, e);
+            }
+
+            if (ApiCallTimer != null)
+            {
+                ApiCallTimer.Elapsed -= async (sender, e) => await UpdateDespatchLineAsync();
+            }
+        }
+    }
+}

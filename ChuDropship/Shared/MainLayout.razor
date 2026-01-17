@@ -1,0 +1,104 @@
+@inherits LayoutComponentBase
+
+@using System.Security.Claims
+@using ChuDropship.GoodsIn.BL;
+@using ChuDropship.GoodsIn.Entities.Deliveries;
+@using System.Web;
+@using ChuDropship.SqlDataAccess.IntranetServer
+@using global::Shared.StateContainers.UserInfo;
+
+<MudThemeProvider Theme="MyCustomTheme" />
+<MudDialogProvider MaxWidth="MaxWidth.Small"
+                   Position="DialogPosition.Center" />
+<MudSnackbarProvider />
+<MudPopoverProvider />
+
+<PageTitle>Chu Retail Portal</PageTitle>
+
+<div class="main-body">
+    <main>
+        <div class="top-row w-100" style="height:48px">
+            <CascadingValue Name="UserIp" Value="UserInfoService.UserIp">
+                <CascadingValue Name="UserInfo" Value="UserInfoService.UserInfo">
+                    <NavBar></NavBar>
+                    @*<NavBarFullWidthVersionTwo></NavBarFullWidthVersionTwo>*@
+                </CascadingValue>
+            </CascadingValue>
+        </div>
+
+        <article class="content px-3">
+            @if (string.IsNullOrEmpty(@UserInfoService.UserInfo))
+            {
+                <div>
+                    <MudText>
+                        Authorising...
+                    </MudText>
+                </div>
+            }
+            else
+            {
+                <CascadingValue Name="DeliveriesToConfirm" Value="DeliveriesToConfirm">
+                    <CascadingValue Name="Despatches" Value="Despatches">
+                        <CascadingValue Name="UserIp" Value="UserInfoService.UserIp">
+                            <div>
+                                @Body
+                            </div>
+                        </CascadingValue>
+                    </CascadingValue>
+                </CascadingValue>
+            }
+        </article>
+    </main>
+</div>
+
+
+@code {
+    [Inject]
+    private UserInfoStateService UserInfoService { get; set; } = default!;
+
+    [Inject]
+    private IDespatches DespatchService { get; set; } = default!;
+
+    [Inject]
+    private IHttpContextAccessor HttpContextAccessor { get; set; } = default!;
+
+    private CancellationTokenSource _cts = new();
+
+    private string LogoImg = "images/SiteLogo2.jpg";
+
+    private int DeliveriesToConfirm = 0;
+    private List<DespatchHeader> Despatches { get; set; } = new List<DespatchHeader>();
+
+    MudTheme MyCustomTheme = new MudTheme()
+        {
+            // PaletteLight for .NET 7
+            PaletteLight = new()
+            {
+                Primary = Colors.BlueGray.Lighten1,
+                Secondary = "#1A1915"
+            }
+        };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (string.IsNullOrEmpty(UserInfoService.UserInfo) || string.IsNullOrEmpty(UserInfoService.UserIp))
+        {
+            await UserInfoService.SetUserInfo("main");
+
+            // Init logic
+
+            // Goods in
+            if (UserInfoService.IsBranch)
+            {
+                // Goods in
+                Despatches = await DespatchService.GetDespatchesByBranchAsync(UserInfoService.BranchCode ?? String.Empty, _cts.Token);
+
+                Despatches.RemoveAll(d => !string.IsNullOrWhiteSpace(d.ConfWho));
+
+                DeliveriesToConfirm = Despatches.Count();
+            }
+
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+}

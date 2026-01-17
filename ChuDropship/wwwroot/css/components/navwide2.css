@@ -1,0 +1,335 @@
+﻿.navbar-stock-search .mud-input-label-outlined {
+    background-color: #f7f7f7;
+}
+
+.home-page-stock-search .mud-input-label-outlined {
+    background-color: white;
+}
+
+.stock-enquiry-stock-search .mud-input-label-outlined {
+    background-color: #FAFAFA;
+}
+
+
+/* new nav buttons styling */
+
+.chu-card-header-home {
+    padding: .2rem .6rem;
+    border-bottom: none;
+}
+
+.chu-nav-header-text-positioning {
+    cursor: pointer;
+    padding-left: 15px;
+    padding-bottom: 0;
+}
+
+    .chu-nav-header-text-positioning .mud-icon-root.mud-svg-icon {
+        position: relative;
+        bottom: 4px;
+    }
+
+.row .chu-nav-button {
+    padding-right: 0 !important;
+    --bs-gutter-x: 0 !important;
+}
+
+.button-home-div {
+    background-color: white;
+    height: 100%;
+    will-change: transform, opacity, box-shadow;
+    border-radius: 0;
+    color: inherit;
+    text-decoration: none;
+    border: 1px solid rgba(0,0,0,.2);
+    margin: 0 !important;
+    transition: transform 0.3s, opacity 0.3s, box-shadow 0.3s;
+}
+
+    .button-home-div:hover {
+        color: inherit;
+        cursor: pointer;
+        text-decoration: none;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+        /*border: 1px solid rgba(255,255,255,0)*/
+    }
+
+    .button-home-div:active {
+        transform: scale(0.92);
+        opacity: 0.4;
+    }
+
+.button-home-anchor {
+    background-color: white;
+    text-decoration: none;
+    margin: 0 !important;
+}
+
+    .button-home-anchor:hover {
+        color: inherit;
+    }
+
+.chu-nav-icon {
+    padding: 6px 0 6px 0;
+}
+
+.nav-icon-expand {
+    color: #1a1915;
+    height: 12px;
+    padding-right: 6px;
+}
+
+
+
+.button-home-div-customer {
+    border-left: 2px solid rgba(122, 34, 11, 0.6);
+}
+
+    .button-home-div-customer:hover {
+        border-left: 2px solid rgba(122, 34, 11, 0.9);
+    }
+
+
+.button-home-div-store {
+    border-left: 2px solid rgba(44, 122, 11, 0.6);
+}
+
+    .button-home-div-store:hover {
+        border-left: 2px solid rgba(44, 122, 11, 0.9);
+    }
+
+
+.button-home-div-direct {
+    border-left: 2px solid rgba(90, 11, 122, 0.6);
+}
+
+    .button-home-div-direct:hover {
+        border-left: 2px solid rgba(90, 11, 122, 0.9);
+    }
+
+
+.button-home-div-stock {
+    border-left: 2px solid rgba(138, 155, 27, 0.6);
+}
+
+    .button-home-div-stock:hover {
+        border-left: 2px solid rgba(138, 155, 27, 0.9);
+    }
+
+
+.button-home-div-manager {
+    border-left: 2px solid rgba(27, 75, 155, 0.6);
+}
+
+    .button-home-div-manager:hover {
+        border-left: 2px solid rgba(27, 75, 155, 0.9);
+    }
+
+
+.button-home-div-employee {
+    border-left: 2px solid rgba(155, 108, 27, 0.6);
+}
+
+    .button-home-div-employee:hover {
+        border-left: 2px solid rgba(155, 108, 27, 0.9);
+    }
+
+
+
+.chu-nav-expandable {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.3s ease-out;
+}
+
+.chu-button-group .col-12 {
+    overflow: hidden;
+    transition: max-height 0.3s ease-out;
+}
+
+
+
+/* here lies the styling for my button layout*/
+
+.nav-button-text-new {
+    line-height: 1.4;
+    font-size: 18px;
+    white-space: normal;
+    padding: 4px 0 4px 0;
+}
+
+.chu-nav-container {
+    display: flex;
+}
+
+.chu-nav-left-panel {
+    overflow: hidden;
+    min-width: 200px;
+    /*background-color: #1a1915;*/
+    background-color: #F1F1F1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    height: calc(100vh - 48px); /* Minus the height of top bar */
+}
+
+
+.chu-nav-tab {
+    width: 100%;
+    background-color: #F1F1F1;
+    cursor: pointer;
+    will-change: background-color, transform, opacity, box-shadow;
+    transition: transform 0.3s, opacity 0.3s, background-color 0.6s;
+}
+
+    .chu-nav-tab:hover {
+        background-color: #FAFAFA;
+    }
+
+/*.chu-nav-tab:active {
+        transform: scaleY(0.9);
+        opacity: 0.8;
+    }*/
+
+
+.chu-nav-right-panel {
+    margin: 20px;
+}
+
+.chu-nav-category-flex {
+    flex-grow: 1;
+}
+
+
+.chu-nav-category-div {
+    background-color: white;
+    cursor: pointer;
+    padding: 22px;
+    border-right: 1px solid rgba(0,0,0,.2);
+    border-bottom: 1px solid rgba(0,0,0,.2);
+}
+
+    .chu-nav-category-div:hover {
+    }
+
+.chu-nav-category-div-customer {
+
+    will-change: color, border-bottom;
+    transition: color 0.5s, border-bottom 0.5s;
+}
+
+    .chu-nav-category-div-customer:hover .chu-nav-icon-customer {
+        color: rgba(122, 34, 11, 1);
+    }
+
+
+.chu-nav-category-anchor {
+    margin-left: 0 !important;
+}
+
+    .chu-nav-category-anchor:hover {
+        text-decoration: none;
+        color: inherit;
+    }
+
+
+
+
+
+
+
+
+
+
+.chu-nav-icon-customer {
+    color: rgba(122, 34, 11, 0.7);
+    transition: color 0.3s;
+}
+
+.chu-nav-icon-store {
+    color: rgba(44, 122, 11, 0.7);
+    transition: color 0.4s;
+}
+
+.chu-nav-icon-direct {
+    color: rgba(90, 11, 122, 0.7);
+    transition: color 0.4s;
+}
+
+.chu-nav-icon-stock {
+    color: rgba(138, 155, 27, 0.7);
+    transition: color 0.4s;
+}
+
+.chu-nav-icon-manager {
+    color: rgba(27, 75, 155, 0.7);
+    transition: color 0.4s;
+}
+
+.chu-nav-icon-employee {
+    color: rgba(155, 108, 27, 0.7);
+    transition: color 0.4s;
+}
+
+
+
+
+.chu-nav-tab-customer {
+    border-top: 2px solid rgba(122, 34, 11, 0.6);
+    will-change: border-top;
+}
+
+    .chu-nav-tab-customer:hover {
+        border-top: 2px solid rgba(122, 34, 11, 1);
+    }
+
+
+.chu-nav-tab-store {
+    border-top: 2px solid rgba(44, 122, 11, 0.6);
+    will-change: border-top;
+}
+
+    .chu-nav-tab-store:hover {
+        border-top: 2px solid rgba(44, 122, 11, 1);
+    }
+
+
+.chu-nav-tab-direct {
+    border-top: 2px solid rgba(90, 11, 122, 0.6);
+    will-change: border-top;
+}
+
+    .chu-nav-tab-direct:hover {
+        border-top: 2px solid rgba(90, 11, 122, 1);
+    }
+
+
+.chu-nav-tab-stock {
+    border-top: 2px solid rgba(138, 155, 27, 0.6);
+    will-change: border-top;
+}
+
+    .chu-nav-tab-stock:hover {
+        border-top: 2px solid rgba(138, 155, 27, 1);
+    }
+
+
+.chu-nav-tab-manager {
+    border-top: 2px solid rgba(27, 75, 155, 0.6);
+    will-change: border-top;
+}
+
+    .chu-nav-tab-manager:hover {
+        border-top: 2px solid rgba(27, 75, 155, 1);
+    }
+
+
+.chu-nav-tab-employee {
+    border-top: 2px solid rgba(155, 108, 27, 0.6);
+    will-change: border-top;
+}
+
+    .chu-nav-tab-employee:hover {
+        border-top: 2px solid rgba(155, 108, 27, 1);
+    }

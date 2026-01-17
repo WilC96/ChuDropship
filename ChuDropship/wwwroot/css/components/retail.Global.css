@@ -1,0 +1,323 @@
+﻿/*** Theme/Global styling css ***/
+
+:root {
+    --custom-zindex-navshow-cross: calc(var(--mud-zindex-appbar) + 1);
+    background-color: #FAFAFA;
+}
+
+.main-body {
+    background-color: #FAFAFA;
+}
+
+.mud-dialog {
+    background-color: #FAFAFA;
+}
+
+.background-pattern {
+    position: fixed;
+    top: 0px;
+    left: 0;
+    width: 100vw;
+    height: 310px;
+}
+
+/*No longer working - use more aggressive approach to overwrite intrusive browser styling*/
+/*::-webkit-scrollbar {
+    width: 30px !important;
+}*/
+
+/*Override the intrusive browser styling*/
+* {
+    scrollbar-color: auto !important;
+    scrollbar-width: auto !important;
+}
+
+    /*Add our own*/
+    *::-webkit-scrollbar {
+        width: 26px !important;
+    }
+
+    *::-webkit-scrollbar-track-piece {
+        -webkit-border-radius: 0;
+        -webkit-border-bottom-right-radius: 8px;
+        -webkit-border-bottom-left-radius: 8px;
+    }
+
+    *::-webkit-scrollbar-thumb:vertical {
+        height: 50px;
+        -webkit-border-radius: 8px;
+    }
+
+    *::-webkit-scrollbar-thumb:horizontal {
+        width: 50px;
+        -webkit-border-radius: 8px;
+    }
+
+    /*This is what twitter uses - someone posted it lmaooo*/
+    /**::-webkit-scrollbar {
+        width: 24px !important;
+    }
+
+    *::-webkit-scrollbar-button:start:decrement, *::-webkit-scrollbar-button:end:increment {
+        display: block;
+        height: 0;
+        background-color: transparent;
+    }
+
+    *::-webkit-scrollbar-track-piece {
+        background-color: #FAFAFA;
+        -webkit-border-radius: 0;
+        -webkit-border-bottom-right-radius: 8px;
+        -webkit-border-bottom-left-radius: 8px;
+    }
+
+    *::-webkit-scrollbar-thumb:vertical {
+        height: 50px;
+        background-color: #999;
+        -webkit-border-radius: 8px;
+    }
+
+    *::-webkit-scrollbar-thumb:horizontal {
+        width: 50px;
+        background-color: #999;
+        -webkit-border-radius: 8px;
+    }*/
+
+
+.mud-expansion-panels .mud-expand-panel .mud-expand-panel-header {
+    height: 57px;
+}
+
+.center-mud-dropdown input {
+    text-align: center;
+}
+
+.top-row {
+    background-color: #1a1915 !important; /*rgb(26, 25, 21)*/
+    color: #fff;
+}
+
+/*** Main Page & Toolbar css ***/
+
+#pageChuDropshippingLogo {
+    width: 120px;
+    height: auto;
+}
+
+.breadcrumb {
+    padding: 0;
+    margin-bottom: 0;
+}
+
+    .breadcrumb .mud-breadcrumbs {
+        padding-top: 10px;
+        padding-bottom: 10px;
+        padding-left: 0px;
+        padding-right: 0px;
+    }
+
+.mud-button-group-root .mud-button-root .mud-button-label {
+    color: white;
+    padding: 0px 10px;
+}
+
+    .mud-button-group-root .mud-button-root .mud-button-label .mud-typography-subtitle2 {
+        white-space: nowrap;
+        padding-top: 1px;
+    }
+
+.mud-nav-group button .mud-nav-link-text {
+    font-size: large;
+}
+
+/* CSS for using temp variant nav */
+
+.mud-nav-link .mud-typography {
+    white-space: nowrap;
+}
+
+.mud-navmenu .mud-nav-item .mud-nav-link {
+    padding: 14px 0;
+}
+
+/* Media Query for md breakpoint and below */
+@media (max-width: 795px) {
+    .nav-open-container {
+        display: none;
+    }
+}
+
+
+/* Global navbar css */
+.card-header-home {
+    padding: .5rem 1rem;
+    border-bottom: none;
+}
+
+.anchor-home {
+    will-change: transform, opacity, box-shadow;
+    border-radius: 0;
+    color: inherit;
+    text-decoration: none;
+    transition: transform 0.3s, opacity 0.3s, box-shadow 0.3s;
+}
+
+    .anchor-home:hover {
+        color: inherit;
+        cursor: pointer;
+        text-decoration: none;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    }
+
+    .anchor-home:active {
+        transform: scale(0.92);
+        opacity: 0.4;
+    }
+
+.border-left {
+    border-left: 1px solid rgba(196,200,202,.7) !important
+}
+
+.border-right {
+    border-right: 1px solid rgba(196,200,202,.7) !important
+}
+
+.border-bottom {
+    border-bottom: 1px solid rgba(196,200,202,.7) !important
+}
+
+.icon {
+    display: inline-block;
+    direction: ltr;
+    vertical-align: middle;
+}
+
+.home-button-text {
+    line-height: 1.4;
+    font-size: 17px;
+    word-wrap: normal;
+    padding: 3px 0 1px 0;
+}
+
+.nav-button-text {
+    line-height: 1.4;
+    font-size: 17px;
+    white-space: normal;
+    padding: 10px 0 6px 0;
+}
+
+.nav-header-text-positioning {
+    padding-left: 25px;
+    padding-top: 6px;
+    padding-bottom: 8px;
+}
+
+.scroll-container {
+    height: 100%;
+    overflow: auto;
+}
+
+.nav-open-container {
+    position: relative;
+    z-index: var(--custom-zindex-navshow-cross);
+    left: 0;
+    height: auto;
+    width: 100%;
+    overflow: visible;
+}
+
+.nav-open-container-child {
+    position: absolute;
+}
+
+.nav-show-close-indicator {
+    pointer-events: none;
+    top: 40px;
+}
+
+.button-placement-up {
+    top: 105px;
+}
+
+.button-placement-down {
+    top: 170px;
+}
+
+.animate-nav-open-slide-in-first {
+    animation: close-slide-in 0.4s forwards;
+}
+
+.animate-nav-open-slide-in-second {
+    animation: close-slide-in 0.5s forwards;
+}
+
+.animate-nav-open-slide-in-third {
+    animation: close-slide-in 0.6s forwards;
+}
+
+@keyframes close-slide-in {
+    0% {
+        opacity: 0;
+        left: calc(-100% + 425px);
+    }
+
+    100% {
+        opacity: 1;
+        left: calc(-100% + 680px);
+    }
+}
+
+.nav-anchor-manager {
+    border-top: 2px solid rgb(27, 75, 155);
+}
+
+.nav-icon-manager {
+    color: rgb(27, 75, 155);
+}
+
+.nav-anchor-employee {
+    border-top: 2px solid rgb(155, 108, 27);
+}
+
+.nav-icon-employee {
+    color: rgb(155, 108, 27);
+}
+
+.nav-anchor-customer {
+    border-top: 2px solid rgb(122, 34, 11);
+}
+
+.nav-icon-customer {
+    color: rgb(122, 34, 11);
+}
+
+.nav-anchor-direct {
+    border-top: 2px solid rgb(90, 11, 122);
+}
+
+.nav-icon-direct {
+    color: rgb(90, 11, 122);
+}
+
+.nav-anchor-stock {
+    border-top: 2px solid rgb(138, 155, 27);
+}
+
+.nav-icon-stock {
+    color: rgb(138, 155, 27);
+}
+
+.nav-anchor-store {
+    border-top: 2px solid rgb(44, 122, 11);
+}
+
+.nav-icon-store {
+    color: rgb(44, 122, 11);
+}
+
+/* Media Query for md breakpoint and below */
+@media (max-width: 795px) {
+    .nav-open-container {
+        display: none;
+    }
+}

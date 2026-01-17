@@ -1,0 +1,632 @@
+@using MudBlazor;
+@using System.Text.Json;
+@using ChuDropship.SqlDataAccess;
+@using global::Shared.Model.DTOs.StockEnquiry;
+@using global::Shared.Model.SSMS.Historical;
+@using global::Shared.Model.StoreCodes;
+@using global::Shared.StateContainers.Documentation;
+@using global::Shared.StateContainers.GoodsIn;
+@using global::Shared.StateContainers.UserInfo;
+
+@implements IDisposable
+
+@inject IJSRuntime JS
+
+<head>
+    <link href="css/components/navwide2.css" rel="stylesheet" />
+</head>
+
+<MudLayout>
+    <MudAppBar Class="top-row d-inline-flex justify-content-start"
+               Elevation="0"
+               Dense="true">
+
+        <MudIconButton Class="p-3" Style="height: 44px; width: 44px" Icon="@Icons.Material.Filled.Menu"
+                       Size="Size.Large"
+                       Color="Color.Inherit"
+                       Edge="Edge.Start"
+                       OnClick="@ToggleNavDrawer" />
+
+        <div style="width:144px; background-color:#1a1915;padding-bottom:2px" class="text-white ps-2 pe-1">
+            <a href="./" class="ms-0">
+                <img src="@LogoImg" alt="Chu" width="114" height="42" id="pageChuDropshippingLogo" />
+            </a>
+        </div>
+
+        <div data-branch-code="@_retailDeliveryLoginState.BranchCodeOrNotBranch" style="width:15px" />
+
+        <MudButtonGroup Color="Color.Primary" Variant="Variant.Text">
+            <MudButton OnClick='() => ExternalLaunchAndTrackAsync("Labour", "https://ezlmappdc2f.adp.com/ezLaborManagerNet/Login/Login.aspx?lng=en-GB")'>
+                <MudText Typo="Typo.subtitle2">
+                    ADP E-Labour
+                </MudText>
+            </MudButton>
+            <MudButton OnClick='() => ExternalLaunchAndTrackAsync("Office 365", "https://www.office.com/?auth=2&home=1")'>
+                <MudText Typo="Typo.subtitle2">
+                    Office 365
+                </MudText>
+            </MudButton>
+            
+            <MudButton OnClick='() => ExternalLaunchAndTrackAsync("Shop Finder", "https://www.ChuDropship.co.uk/shopfinder/")'>
+                <MudText Typo="Typo.subtitle2">
+                    Shop Finder
+                </MudText>
+            </MudButton>
+
+            <MudButton OnClick='() => ExternalLaunchAndTrackAsync("Place Direct Orders", "http://intranet/DirectWebform")'>
+                <MudText Typo="Typo.subtitle2">
+                    Place Direct Orders
+                </MudText>
+            </MudButton>
+
+            <MudButton OnClick='() => InternalLaunchNoTracking("Direct/Home")'>
+                <MudText Typo="Typo.subtitle2">
+                    ND
+                </MudText>
+            </MudButton>
+
+            <MudIconButton Size="Size.Large" Icon="@Icons.Material.Filled.Help" Style="color: white" OnClick="LaunchDocumentation"></MudIconButton>
+        </MudButtonGroup>
+    </MudAppBar>
+
+    <MudDrawer @bind-Open="@OpenNavDrawer"
+               ClipMode="DrawerClipMode.Never"
+               Elevation="1"
+               Style="background-color:#f7f7f7"
+               Width="@drawerWidth"
+               Variant="@DrawerVariant.Temporary">
+        <div class="scroll-container">
+            <MudNavMenu>
+                <div class="d-flex justify-content-between" style="background-color: white; height: 48px; border-bottom: 1px solid rgba(0,0,0,.2);">
+                    <div class="d-flex" style="width: 90%; max-width:800px;">
+                        <div class="pl-3" style="padding-top: 2px;">
+                            <MudIconButton Class="p-1" Style="height: 44px; width: 44px"
+                                           Icon="@Icons.Material.Filled.MenuOpen"
+                                           Size="Size.Large"
+                                           Color="Color.Dark"
+                                           OnClick="@ToggleNavDrawer" />
+                        </div>
+                        <div class="px-6" style="width: 100%; margin-bottom: 1px; margin-top: 2px;">
+                            <EditForm Model="@StockQuerySearchModelLoose" OnSubmit="SearchStockWithModelLoose">
+                                <div style="display: flex; justify-content: flex-start; align-items: center;">
+                                    <div style="width: 100%">
+                                        <MudTextField @bind-Value="StockQuerySearchModelLoose.StockSearchQuery"
+                                                      Style="height:37px;"
+                                                      For="@(() => StockQuerySearchModelLoose.StockSearchQuery)"
+                                                      Margin="Margin.Dense"
+                                                      Disabled="IsDisabled"
+                                                      MaxLength="30"
+                                                      Placeholder="@NavBarStockEnquiryPlaceholder"
+                                                      Variant="Variant.Outlined"
+                                                      Adornment="Adornment.End"
+                                                      AdornmentIcon="@Icons.Material.Filled.Search" />
+                                    </div>
+                                    <div style="margin-left: 20px; height: 37px; padding-top: 1px;">
+                                        <div style="height: 100%;">
+                                            <MudButton Class="rounded-0" Size="Size.Large" ButtonType="ButtonType.Submit" Variant="Variant.Outlined" Color="Color.Dark" Style="height: 100%;">Search</MudButton>
+                                        </div>
+                                    </div>
+                                </div>
+                            </EditForm>
+                        </div>
+                    </div>
+
+                    <div class="pr-4" style="margin-top: 2px;">
+                        <MudIconButton Style="height: 44px; width: 44px" Class="close-button p-3" Icon="@Icons.Material.Filled.Clear" Size="Size.Large" Color="Color.Dark" OnClick="ToggleNavDrawer" />
+                    </div>
+                </div>
+
+                <div class="chu-nav-container">
+                    <div class="chu-nav-left-panel">
+                        <div class="chu-nav-tab chu-nav-tab-customer d-flex flex-column justify-content-center py-1">
+                            <div class="d-flex pl-7 align-items-center" @onclick='() => ShowTab("customer")'>
+                                <i class="icon chu-nav-icon-customer py-2">
+                                    <MudIcon Icon="@Icons.Material.Filled.CrueltyFree" Size="Size.Large" />
+                                </i>
+                                <div class="px-2">
+                                    <MudText Class="nav-button-text-new" Typo="Typo.h6">Customer</MudText>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="chu-nav-tab chu-nav-tab-store d-flex flex-column justify-content-center py-1">
+                            <div class="d-flex pl-7 align-items-center" @onclick='() => ShowTab("store")'>
+                                <i class="icon chu-nav-icon-store py-2">
+                                    <MudIcon Icon="@Icons.Material.Filled.Store" Size="Size.Large" />
+                                </i>
+                                <div class="px-2">
+                                    <MudText Class="nav-button-text-new" Typo="Typo.h6">Store</MudText>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="chu-nav-tab chu-nav-tab-direct d-flex flex-column justify-content-center py-1">
+                            <div class="d-flex pl-7 align-items-center" @onclick='() => ShowTab("direct")'>
+                                <i class="icon chu-nav-icon-direct py-2">
+                                    <MudIcon Icon="@Icons.Material.Filled.Rocket" Size="Size.Large" />
+                                </i>
+                                <div class="px-2">
+                                    <MudText Class="nav-button-text-new" Typo="Typo.h6">Direct</MudText>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="chu-nav-tab chu-nav-tab-stock d-flex flex-column justify-content-center py-1">
+                            <div class="d-flex pl-7 align-items-center" @onclick='() => ShowTab("stock")'>
+                                <i class="icon chu-nav-icon-stock py-2">
+                                    <MudIcon Icon="@Icons.Material.Filled.AutoAwesomeMotion" Size="Size.Large" />
+                                </i>
+                                <div class="px-2">
+                                    <MudText Class="nav-button-text-new" Typo="Typo.h6">Stock</MudText>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="chu-nav-tab chu-nav-tab-manager d-flex flex-column justify-content-center py-1">
+                            <div class="d-flex pl-7 align-items-center" @onclick='() => ShowTab("manager")'>
+                                <i class="icon chu-nav-icon-manager py-2">
+                                    <MudIcon Icon="@Icons.Material.Filled.ManageAccounts" Size="Size.Large" />
+                                </i>
+                                <div class="px-2">
+                                    <MudText Class="nav-button-text-new" Typo="Typo.h6">Manager</MudText>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="chu-nav-tab chu-nav-tab-employee d-flex flex-column justify-content-center py-1"
+                             style="border-bottom: 1px solid rgba(0,0,0,.2);">
+                            <div class="d-flex pl-7 align-items-center" @onclick='() => ShowTab("employee")'>
+                                <i class="icon chu-nav-icon-employee py-2">
+                                    <MudIcon Icon="@Icons.Material.Filled.Work" Size="Size.Large" />
+                                </i>
+                                <div class="px-2">
+                                    <MudText Class="nav-button-text-new" Typo="Typo.h6">Employee</MudText>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="flex: 1; background-color: #FAFAFA;">
+                        <div class="chu-nav-right-panel">
+                            @if (selectedTab == "customer")
+                            {
+                                <div class="d-flex flex-wrap" style="border-left: 1px solid rgba(0,0,0,.2); border-top: 1px solid rgba(0,0,0,.2);">
+
+                                    <div class="chu-nav-category-flex">
+                                        <div class="chu-nav-category-div chu-nav-category-div-customer">
+                                            <a class="chu-nav-category-anchor d-flex flex-column align-items-center justify-content-center"
+                                            @onclick='() => ExternalLaunchAndTrackAsync("Chu Website", "http://www.ChuDropship.co.uk")'>
+                                                <i class="icon chu-nav-icon-customer py-2">
+                                                    <MudIcon Icon="@Icons.Material.Filled.Web" Size="Size.Large" />
+                                                </i>
+                                                <div class="px-2">
+                                                    <MudText Class="nav-button-text-new" Typo="Typo.h6">Chu Website</MudText>
+                                                </div>
+                                            </a>
+                                        </div>
+                                    </div>
+
+                                    <div class="chu-nav-category-flex">
+                                        <div class="chu-nav-category-div chu-nav-category-div-customer">
+                                            <a class="chu-nav-category-anchor d-flex flex-column align-items-center justify-content-center"
+                                            @onclick='() => ExternalLaunchAndTrackAsync("Shop Finder", "https://www.ChuDropship.co.uk/shopfinder/")'>
+                                                <i class="icon chu-nav-icon-customer py-2">
+                                                    <MudIcon Icon="@Icons.Material.Filled.LocationSearching" Size="Size.Large" />
+                                                </i>
+                                                <div class="px-2">
+                                                    <MudText Class="nav-button-text-new" Typo="Typo.h6">Shop Finder</MudText>
+                                                </div>
+                                            </a>
+                                        </div>
+                                    </div>
+
+                                    <div class="chu-nav-category-flex">
+                                        <div class="chu-nav-category-div chu-nav-category-div-customer">
+                                            <a class="chu-nav-category-anchor d-flex flex-column align-items-center justify-content-center"
+                                            @onclick='() => InternalLaunchAndTrackAsync("Customer History", "Customer-history/Home")'>
+                                                <i class="icon chu-nav-icon-customer py-2">
+                                                    <MudIcon Icon="@Icons.Material.Filled.ShoppingBasket" Size="Size.Large" />
+                                                </i>
+                                                <div class="px-2">
+                                                    <MudText Class="nav-button-text-new" Typo="Typo.h6">Customer History</MudText>
+                                                </div>
+                                            </a>
+                                        </div>
+                                    </div>
+
+                                    <div class="chu-nav-category-flex">
+                                        <div class="chu-nav-category-div chu-nav-category-div-customer">
+                                            <a class="chu-nav-category-anchor d-flex flex-column align-items-center justify-content-center"
+                                            @onclick='() => ExternalLaunchAndTrackAsync("Email DTS Customer", "http://intranet.ChuDropship.local/Stock/ShopDTS")'>
+                                                <i class="icon chu-nav-icon-customer py-2">
+                                                    <MudIcon Icon="@Icons.Material.Filled.MarkEmailRead" Size="Size.Large" />
+                                                </i>
+                                                <div class="px-2">
+                                                    <MudText Class="nav-button-text-new" Typo="Typo.h6">Email DTS Customer</MudText>
+                                                </div>
+                                            </a>
+                                        </div>
+                                    </div>
+
+                                    <div class="chu-nav-category-flex">
+                                        <div class="chu-nav-category-div chu-nav-category-div-customer">
+                                            <a class="chu-nav-category-anchor d-flex flex-column align-items-center justify-content-center"
+                                            @onclick='() => ExternalLaunchAndTrackAsync("Customer Feedback", "http://intranet.ChuDropship.local/intranetapps/Feedback/Feedback.aspx")'>
+                                                <i class="icon chu-nav-icon-customer py-2">
+                                                    <MudIcon Icon="@Icons.Material.Filled.Feedback" Size="Size.Large" />
+                                                </i>
+                                                <div class="px-2">
+                                                    <MudText Class="nav-button-text-new" Typo="Typo.h6">Customer Feedback</MudText>
+                                                </div>
+                                            </a>
+                                        </div>
+                                    </div>
+
+                                    <div class="chu-nav-category-flex">
+                                        <div class="chu-nav-category-div chu-nav-category-div-customer">
+                                            <a class="chu-nav-category-anchor d-flex flex-column align-items-center justify-content-center"
+                                            @onclick='() => ExternalLaunchAndTrackAsync("Gift Card & Promotion Checker", "https://log.ChuDropship.co.uk/Store/Promotion/Details")'>
+                                                <i class="icon chu-nav-icon-customer py-2">
+                                                    <MudIcon Icon="@Icons.Material.Filled.CardGiftcard" Size="Size.Large" />
+                                                </i>
+                                                <div class="px-2">
+                                                    <MudText Class="nav-button-text-new" Typo="Typo.h6">Gift Card & Promotion Checker</MudText>
+                                                </div>
+                                            </a>
+                                        </div>
+                                    </div>
+
+                                    <div class="chu-nav-category-flex">
+                                        <div class="chu-nav-category-div chu-nav-category-div-customer">
+                                            <a class="chu-nav-category-anchor d-flex flex-column align-items-center justify-content-center"
+                                            @onclick='() => ExternalLaunchAndTrackAsync("Gift Your Gear", "https://log.ChuDropship.co.uk/Store/GiftYourGear")'>
+                                                <i class="icon chu-nav-icon-customer py-2">
+                                                    <MudIcon Icon="@Icons.Material.Filled.SelfImprovement" Size="Size.Large" />
+                                                </i>
+                                                <div class="px-2">
+                                                    <MudText Class="nav-button-text-new" Typo="Typo.h6">Gift Your Gear</MudText>
+                                                </div>
+                                            </a>
+                                        </div>
+                                    </div>
+
+                                    <div class="chu-nav-category-flex">
+                                        <div class="chu-nav-category-div chu-nav-category-div-customer">
+                                            <a class="chu-nav-category-anchor d-flex flex-column align-items-center justify-content-center"
+                                            @onclick='() => ExternalLaunchAndTrackAsync("Shop Finder", "https://www.ChuDropship.co.uk/shopfinder/")'>
+                                                <i class="icon chu-nav-icon-customer py-2">
+                                                    <MudIcon Icon="@Icons.Material.Filled.LocationSearching" Size="Size.Large" />
+                                                </i>
+                                                <div class="px-2">
+                                                    <MudText Class="nav-button-text-new" Typo="Typo.h6">Receipt Search</MudText>
+                                                </div>
+                                            </a>
+                                        </div>
+                                    </div>
+
+                                    <div class="chu-nav-category-flex">
+                                        <div class="chu-nav-category-div chu-nav-category-div-customer">
+                                            <a class="chu-nav-category-anchor d-flex flex-column align-items-center justify-content-center"
+                                            @onclick='() => ExternalLaunchAndTrackAsync("Advent Sign In", "https://www.ChuDropship.co.uk/advent-retail-sign-up")'>
+                                                <img src="@ConiferousTreeImg" alt="ConiferousTree" width="36" height="36" id="coniferousTreeImg" />
+                                                <div class="px-2">
+                                                    <MudText Class="nav-button-text-new" Typo="Typo.h6">Advent Sign In</MudText>
+                                                </div>
+                                            </a>
+                                        </div>
+                                    </div>
+
+
+                                </div>
+                            }
+                            else if (selectedTab == "store")
+                            {
+                                <div class="d-flex flex-wrap">
+                                    <div class="chu-nav-category-button">Button 1</div>
+                                    <div class="chu-nav-category-button">Button 2</div>
+                                    <div class="chu-nav-category-button">Button 1</div>
+                                    <div class="chu-nav-category-button">Button 2</div>
+                                </div>
+                            }
+                            else if (selectedTab == "direct")
+                            {
+                                <div class="d-flex flex-wrap">
+                                    <div class="chu-nav-category-button">Button 1</div>
+                                    <div class="chu-nav-category-button">Button 2</div>
+                                    <div class="chu-nav-category-button">Button 1</div>
+                                    <div class="chu-nav-category-button">Button 2</div>
+                                    <div class="chu-nav-category-button">Button 1</div>
+                                    <div class="chu-nav-category-button">Button 2</div>
+                                </div>
+                            }
+                            else if (selectedTab == "stock")
+                            {
+                                <div class="d-flex flex-wrap">
+                                    <div class="chu-nav-category-button">Button 1</div>
+                                    <div class="chu-nav-category-button">Button 2</div>
+                                </div>
+                            }
+                            else if (selectedTab == "manager")
+                            {
+                                <div class="d-flex flex-wrap">
+                                    <div class="chu-nav-category-button">Button 1</div>
+                                    <div class="chu-nav-category-button">Button 2</div>
+                                </div>
+                            }
+                            else if (selectedTab == "employee")
+                            {
+                                <div class="d-flex flex-wrap">
+                                    <div class="chu-nav-category-button">Button 1</div>
+                                    <div class="chu-nav-category-button">Button 2</div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </MudNavMenu>
+        </div>
+    </MudDrawer>
+</MudLayout>
+
+@if (OpenNavDrawer)
+{
+    <div class="nav-open-container">
+        <div class="nav-open-container-child animate-nav-open-slide-in-first nav-show-close-indicator" style="margin: 0; padding: 10px;">
+            <MudIcon Icon="@Icons.Material.Filled.Clear" Size="Size.Large" Style="color: white" />
+        </div>
+
+        <a @onclick="ScrollUp" class="nav-open-container-child animate-nav-open-slide-in-second button-placement-up" style="margin: 0; padding: 10px;">
+            <MudIcon Icon="@Icons.Material.Filled.ArrowCircleUp" Size="Size.Large" Style="color: white" />
+        </a>
+
+        <a @onclick="ScrollDown" class="nav-open-container-child animate-nav-open-slide-in-third button-placement-down" style="margin: 0; padding: 10px;">
+            <MudIcon Icon="@Icons.Material.Filled.ArrowCircleDown" Size="Size.Large" Style="color: white" />
+        </a>
+    </div>
+}
+
+
+@code {
+    private string LogoImg = "images/SiteLogo2.jpg";
+    private string ConiferousTreeImg = "images/coniferous_tree.png";
+
+    bool OpenNavDrawer = false;
+
+    [Inject]
+    private NavigationManager _navigationManager { get; set; } = default!;
+
+    [Inject]
+    private ISnackbar? _snackbar { get; set; }
+
+    [Inject]
+    private RetailDeliveryLoginState _retailDeliveryLoginState { get; set; } = default!;
+
+    [Inject]
+    private UserInfoStateService UserInfoService { get; set; } = default!;
+
+    [Inject]
+    private DocumentationState _documentationState { get; set; } = default!;
+
+    [Inject]
+    private IIntranetSqlDataAccessClient? _intranetSqlDataAccessClient { get; set; }
+
+    [CascadingParameter(Name = "UserIp")]
+    private string? UserIp { get; set; }
+
+    private string? NavBarStockEnquiryPlaceholder { get; set; } = "Search Stock";
+
+    private StockSearchModelLooseDto StockQuerySearchModelLoose = new();
+
+    private string[] CurrentUrlSegments { get; set; } = default!;
+    private bool IsDisabled { get; set; } = false;
+
+    private string drawerWidth = "100vw";
+
+    private bool customerCollapsed { get; set; } = true;
+    private bool storeCollapsed { get; set; } = true;
+    private bool directCollapsed { get; set; } = true;
+    private bool stockCollapsed { get; set; } = true;
+    private bool managerCollapsed { get; set; } = true;
+    private bool employeeCollapsed { get; set; } = true;
+
+    private List<ClicksByBranchDto> TopClicks { get; set; } = new();
+
+    private string selectedTab = "tab1";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _retailDeliveryLoginState.OnRetailDeliveryLogin += StateHasChanged;
+        _documentationState.OnDocumentationUrlChanged += StateHasChanged;
+
+        string testBranch = "Aberdeen";
+
+        if (!TopClicks.Any() && !string.IsNullOrEmpty(UserInfoService.BranchName) || !string.IsNullOrEmpty(testBranch)) //get rid of the or when live
+        {
+            TopClicks = _intranetSqlDataAccessClient is not null ? await _intranetSqlDataAccessClient.GetClicksByBranchAsync(testBranch, CancellationToken.None) : new();
+        }
+    }
+
+    private void ShowTab(string tabName)
+    {
+        selectedTab = tabName;
+    }
+
+    //protected override async Task OnAfterRenderAsync(bool firstRender)
+    //{
+    //    //test page instant
+    //    await Task.Delay(1);
+    //    LaunchNewDirect();
+    //}
+
+    private async Task ToggleCollapse(int headerNumber)
+    {
+        if (headerNumber == 1)
+        {
+            await JS.InvokeVoidAsync("toggleHeight", "customerCollapseId");
+            customerCollapsed = !customerCollapsed;
+        }
+        else if (headerNumber == 2)
+        {
+            await JS.InvokeVoidAsync("toggleHeight", "storeCollapseId");
+            storeCollapsed = !storeCollapsed;
+        }
+        else if (headerNumber == 3)
+        {
+            await JS.InvokeVoidAsync("toggleHeight", "directCollapseId");
+            directCollapsed = !directCollapsed;
+        }
+        else if (headerNumber == 4)
+        {
+            await JS.InvokeVoidAsync("toggleHeight", "stockCollapseId");
+            stockCollapsed = !stockCollapsed;
+        }
+        else if (headerNumber == 5)
+        {
+            await JS.InvokeVoidAsync("toggleHeight", "managerCollapseId");
+            managerCollapsed = !managerCollapsed;
+        }
+        else if (headerNumber == 6)
+        {
+            await JS.InvokeVoidAsync("toggleHeight", "employeeCollapseId");
+            employeeCollapsed = !employeeCollapsed;
+        }
+    }
+
+    private void InternalLaunchAndTrackAsync(string buttonClicked, string url)
+    {
+        _ = Task.Run(async () =>
+        {
+            await InsertToHistoricalAsync(buttonClicked);
+        });
+
+        _navigationManager.NavigateTo(url);
+        OpenNavDrawer = false;
+    }
+
+    private void InternalLaunchNoTracking(string url)
+    {
+        _navigationManager.NavigateTo(url);
+        OpenNavDrawer = false;
+    }
+
+    private async Task ExternalLaunchAndTrackAsync(string buttonClicked, string url)
+    {
+        _ = Task.Run(async () =>
+        {
+            await InsertToHistoricalAsync(buttonClicked);
+        });
+
+        await JS.InvokeVoidAsync("openUrl", url);
+    }
+
+    private async Task ExternalLaunchNoTrackingAsync(string url)
+    {
+        await JS.InvokeVoidAsync("openUrl", url);
+    }
+
+    private async Task InsertToHistoricalAsync(string buttonClicked)
+    {
+        try
+        {
+            _ = _intranetSqlDataAccessClient is not null ? await _intranetSqlDataAccessClient.TrackUserInteractionAsync(buttonClicked, GetCreatedBy(), CancellationToken.None) : false;
+        }
+        catch (Exception)
+        {
+            // logging button click has failed, who cares
+        }
+    }
+
+    private void LaunchDocumentation()
+    {
+        var url = _documentationState.GetDocumentationUrl();
+
+        if (!string.IsNullOrEmpty(url))
+        {
+            _navigationManager.NavigateTo(url);
+        }
+        else
+        {
+            _snackbar?.Add("There is no documentation for this page yet - Sorry!", Severity.Info);
+        }
+    }
+
+    private string GetCreatedBy()
+    {
+        var buttonTrackerUserInfo = (!string.IsNullOrEmpty(UserInfoService.BranchName) ? UserInfoService.BranchName + " " + (!string.IsNullOrEmpty(UserIp) ? UserIp : "") : !string.IsNullOrEmpty(UserInfoService.UserName) ? UserInfoService.UserName : "");
+        return buttonTrackerUserInfo.Trim().Length < 2 ? "unknown" : buttonTrackerUserInfo;
+    }
+
+    private void ToggleNavDrawer()
+    {
+        ShouldDisableStockEnquiry();
+
+        OpenNavDrawer = !OpenNavDrawer;
+        StateHasChanged();
+    }
+
+    private void ShouldDisableStockEnquiry()
+    {
+        string currentUrl = _navigationManager.Uri;
+
+        if (!string.IsNullOrEmpty(currentUrl))
+        {
+            CurrentUrlSegments = currentUrl.Split('/');
+
+            // should disable SE search bar
+            if (CurrentUrlSegments.Contains("Stock-enquiry"))
+            {
+                IsDisabled = true;
+                NavBarStockEnquiryPlaceholder = "Collapse this menu to use Stock Enquiry";
+            }
+            else
+            {
+                IsDisabled = false;
+                NavBarStockEnquiryPlaceholder = "Search Stock";
+            }
+
+            if (CurrentUrlSegments.Contains("Direct") || CurrentUrlSegments.Contains("Goods-in"))
+            {
+                drawerWidth = "calc(100vw - 25px)";
+            }
+            else
+            {
+                drawerWidth = "100vw";
+            }
+        }
+    }
+
+    private void SearchStockWithModelLoose()
+    {
+        string modelJson = JsonSerializer.Serialize(StockQuerySearchModelLoose);
+
+        string encodedModelJson = Uri.EscapeDataString(modelJson);
+        string url = $"./Stock-enquiry/Home?model={encodedModelJson}";
+        _navigationManager.NavigateTo(url);
+        OpenNavDrawer = false;
+        if (!string.IsNullOrEmpty(StockQuerySearchModelLoose.StockSearchQuery))
+        {
+            StockQuerySearchModelLoose = new();
+        }
+    }
+
+    private async Task ScrollUp()
+    {
+        await ScrollMenu("up");
+    }
+
+    private async Task ScrollDown()
+    {
+        await ScrollMenu("down");
+    }
+
+    private async Task ScrollMenu(string direction)
+    {
+        await JS.InvokeVoidAsync("scrollMenu", direction);
+    }
+
+    public void Dispose()
+    {
+        _retailDeliveryLoginState.OnRetailDeliveryLogin -= StateHasChanged;
+        _documentationState.OnDocumentationUrlChanged -= StateHasChanged;
+    }
+}

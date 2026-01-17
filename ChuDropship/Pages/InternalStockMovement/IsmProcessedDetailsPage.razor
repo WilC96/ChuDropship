@@ -1,0 +1,360 @@
+@page "/ISM/Processed-details"
+@page "/ISM/Processed-details/{id:int}"
+
+@using Append.Blazor.Printing
+@using ChuDropship.Direct.BL;
+@using ChuDropship.Extensions.Services
+@using ChuDropship.GoodsIn.BL;
+@using ChuDropship.GoodsIn.Entities;
+@using ChuDropship.GoodsIn.Entities.Deliveries;
+@using ChuDropship.GoodsIn.UX.Components;
+@using ChuDropship.ISM.BL.Services;
+@using ChuDropship.ISM.UX.Components;
+@using System.Security.Claims;
+@using ChuDropship.GoodsIn.UX.Components.Deliveries
+@using ChuDropship.GoodsIn.UX.Components.Deliveries.DespatchLines
+@using ChuDropship.Pages.InternalStockMovement.IsmComponents
+@using System.Text.Json
+@using System.Text.Json.Serialization
+@using System.Text
+@using ChuDropship.Pages.InternalStockMovement.IsmReturnsComponents
+@using ChuDropship.SqlDataAccess.StockAdjustments
+@using global::Shared.Model.DTOs.GoodsIn;
+@using global::Shared.Model.DTOs.ISM
+@using global::Shared.Model.DTOs.NewDirect;
+@using global::Shared.Model.Pages.Returns
+@using global::Shared.Model.SSMS.ISM
+@using global::Shared.Model.SSMS.StockAdjustments
+@using global::Shared.StateContainers.Documentation;
+@using global::Shared.StateContainers.UserInfo;
+
+@inherits BaseCompClass
+
+<head>
+    <link href="css/components/internal.Stock.Movement.css" rel="stylesheet" />
+</head>
+
+<div class="page">
+    <main>
+        <div class="row" style="margin-bottom: 13px;">
+            <div class="col-auto">
+                <MudText Typo="Typo.h4" Style="white-space:nowrap;padding-bottom:5px">
+                    @if (Id.HasValue)
+                    {
+                        @($"ISM{Id.ToString()!.PadLeft(7, '0')} Details")
+                    }
+                    else
+                    {
+                        @("ISM Details")
+                    }
+                </MudText>
+            </div>
+            <div class="col-auto">
+                <div class="row">
+                    <div class="col-auto">
+                        <div class="breadcrumb">
+                            <IsmProcessedDetailsBreadcrumbs></IsmProcessedDetailsBreadcrumbs>
+                        </div>
+                    </div>
+                    @* <div class="delivery-back col-auto" style="padding-top:10px">
+                        <a href="ISM/Home" style="padding: 0; border: none; background: none; cursor: pointer;">
+                            <MudIcon Icon="@Icons.Material.Filled.ArrowBack" Style="color: black" />
+                        </a>
+                    </div> *@
+
+                    <div class="delivery-back col-auto" style="padding-top:5px; height: 36.5px">
+                        <a href="ISM/Home" class="obvious-back-button">
+                            <MudIcon Icon="@Icons.Material.Filled.ArrowBack" />
+                            <span>Return Home</span>
+                        </a>
+                    </div>
+
+                    <div class="col-auto" style="padding-top:5px;">
+                        <MudButton Class="rounded-0 mx-2"
+                                   Size="Size.Medium"
+                                   OnClick="@(_ => _printingService.Print("ism-form", PrintType.Html))"
+                                   EndIcon="@Icons.Material.Filled.Print"
+                                   Disabled="@IsLoading"
+                                   Variant="Variant.Filled"
+                                   Color="Color.Dark">Print</MudButton>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+        @if (IsLoading)
+        {
+            <MudProgressLinear Color="Color.Dark" Indeterminate="true" Class="my-7" />
+        }
+        else
+        {
+            <MudTable Class="my-2" Elevation="1" Items="@IsmProducts" Dense="true"
+                      RowsPerPage="25"
+                      Square="true"
+                      Bordered="true"
+                      Hover="true"
+                      ReadOnly="true"
+                      SortLabel="Sort By"
+                      Striped="true"
+                      Filter="new Func<IsmProductLine, bool>(FilterFunc)"
+                      OnRowClick="RowClickEvent"
+                      T="IsmProductLine">
+                <ToolBarContent>
+                    <MudText Typo="Typo.h6">@(!string.IsNullOrEmpty(Ism?.SiteToLabel) ? $"Lines going to {Ism?.SiteToLabel}" : "Lines") (@IsmProducts.Count())</MudText>
+                    <MudSpacer />
+                    <MudTextField @bind-Value="@FilterResultsString"
+                                  Immediate="true"
+                                  Placeholder="Filter Results"
+                                  Adornment="Adornment.Start"
+                                  AdornmentIcon="@Icons.Material.Filled.Search"
+                                  IconSize="Size.Medium"
+                                  Class="mt-0 pt-0 print-hidden"></MudTextField>
+                    <MudSpacer />
+                </ToolBarContent>
+                <ColGroup>
+                    <col />
+                    <col />
+                    <col />
+                    <col />
+                    <col />
+                    <col />
+                </ColGroup>
+                <HeaderContent>
+                    <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel InitialDirection="SortDirection.Descending" SortBy="new Func<IsmProductLine, object>(x=>x.SKU!)">Sku</MudTableSortLabel></MudTh>
+                    <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<IsmProductLine, object>(x=>x.Barcode!)">Barcode</MudTableSortLabel></MudTh>
+                    <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<IsmProductLine, object>(x=>x.ProductName!)">Description</MudTableSortLabel></MudTh>
+                    <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<IsmProductLine, object>(x=>x.Gender!)">Gender</MudTableSortLabel></MudTh>
+                    <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<IsmProductLine, object>(x=>x.Price!)">Price</MudTableSortLabel></MudTh>
+                    <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<IsmProductLine, object>(x=>x.Qty!)">Qty</MudTableSortLabel></MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>
+                        @(context!.SKU ?? "N/A")
+                    </MudTd>
+                    <MudTd>
+                        @(context!.Barcode ?? "N/A")
+                    </MudTd>
+                    <MudTd>
+                        @(context!.ProductName ?? "N/A")
+                    </MudTd>
+                    <MudTd>
+                        @(context!.Gender ?? "N/A")
+                    </MudTd>
+                    <MudTd>
+                        @context!.Price
+                    </MudTd>
+                    <MudTd>
+                        @context!.Qty
+                    </MudTd>
+                </RowTemplate>
+                <PagerContent>
+                    <MudTablePager />
+                </PagerContent>
+            </MudTable>
+
+
+            <div class="d-grid justify-content-center py-2">
+                <MudText Typo="Typo.h5" Style="white-space:nowrap;padding-bottom:5px">Print Preview</MudText>
+            </div>
+
+            <form id="ism-form" style="font-family: Arial, sans-serif; line-height: 1.2; padding: 0 10px 10px 10px;">
+                <div style="margin-bottom: 10px; border-bottom: 2px solid #000; text-align: center;">
+                    <strong style="font-size: 16px; line-height: 1.5;">@($"ISM{Ism?.Id.ToString().PadLeft(7, '0')}")</strong>
+                </div>
+                <div style="margin-bottom: 10px; font-size: 14px;">
+                    <div><strong>Status:</strong> @GetStatusLabel(Ism?.StatusId)</div>
+                    <div><strong>Created:</strong> @Ism?.Created.ToShortDateString()</div>
+                    <div><strong>From:</strong> @($"{Ism?.SiteFromLabel} ({Ism?.SiteFrom})")</div>
+                    <div><strong>To:</strong> @($"{Ism?.SiteToLabel} ({Ism?.SiteTo})")</div>
+                    <div><strong>Created By:</strong> @Ism?.CreatedBy</div>
+                    <div><strong>Description:</strong> @(Ism?.Description ?? "No description set")</div>
+                    <div><strong>Total Units:</strong> @Ism?.TotalUnits</div>
+                    <div><strong>Total Value:</strong> @($"£{Ism?.TotalValue:F2}")</div>
+                </div>
+
+                @* Table Info *@
+                <div style="margin-top: 16px;">
+                    <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                        <thead>
+                            <tr style="border-bottom: 1px solid #000;">
+                                <th style="padding: 3px; text-align: left;">SKU</th>
+                                <th style="padding: 3px; text-align: left;">Barcode</th>
+                                <th style="padding: 3px; text-align: left;">Description</th>
+                                <th style="padding: 3px; text-align: left;">Gender</th>
+                                <th style="padding: 3px; text-align: left;">Price</th>
+                                <th style="padding: 3px; text-align: left;">Qty</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in IsmProducts)
+                            {
+                                <tr style="page-break-inside: avoid;">
+                                    <td style="padding: 3px; vertical-align: top;">@(item.SKU ?? "N/A")</td>
+                                    <td style="padding: 3px; vertical-align: top;">@(item.Barcode ?? "N/A")</td>
+                                    <td style="padding: 3px; vertical-align: top; white-space: normal; word-break: break-word;">
+                                        @(item.ProductName ?? "N/A")
+                                    </td>
+                                    <td style="padding: 3px; vertical-align: top;">@(item.Gender ?? "N/A")</td>
+                                    <td style="padding: 3px; vertical-align: top;">@item.Price</td>
+                                    <td style="padding: 3px; vertical-align: top;">@item.Qty</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </form>
+        }
+    </main>
+</div>
+
+
+@code {
+    [Parameter]
+    public int? Id { get; set; } = null;
+
+    [Inject]
+    private UserInfoStateService _userStateService { get; set; } = default!;
+
+    [Inject]
+    private NavigationManager _navigationManager { get; set; } = default!;
+
+    [Inject]
+    private IReadOnlyIsmAzureRepo _readOnlyRepo { get; set; } = default!;
+
+    [Inject]
+    public IGoodsInProduct _product { get; set; } = default!;
+
+    [Inject]
+    private IIsmFactoryService _ismFactoryService { get; set; } = default!;
+
+    [Inject]
+    private IPrintingService _printingService { get; set; } = default!;
+
+    public BranchStockMovementHeaderDto? Ism { get; set; } = null;
+    private List<IsmProductLine> IsmProducts { get; set; } = new();
+
+    private string FilterResultsString = "";
+
+    private bool IsLoading { get; set; } = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await TryGetReturnHeadersAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"ISM details page {nameof(OnInitializedAsync)} Errored for user: {_userStateService.UserName}, branch: {_userStateService.BranchCode}. {ex.Message}");
+        }
+
+        IsLoading = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // protected override async Task OnAfterRenderAsync(bool firstRender)
+    // {
+    //     //https://localhost:7217/ISM/Home?id=3
+    //     if (firstRender)
+    //     {
+    //     }
+    // }
+
+    private async ValueTask TryGetReturnHeadersAsync()
+    {
+        var selectedIsmFormAsync = await _readOnlyRepo.HeaderGetListAsync(_cts.Token, id: Id);
+
+        if (selectedIsmFormAsync?.Any() ?? false)
+        {
+            Ism = selectedIsmFormAsync.FirstOrDefault();
+            var productLines = await _readOnlyRepo.LineGetListAsync(_cts.Token, branchStockMovementHeaderId: Ism!.Id);
+
+            if (productLines?.Any() ?? false)
+            {
+                foreach (var line in productLines)
+                {
+                    var product = await _product.FindProductBySku(line.Sku!, _cts.Token);
+
+                    if (product is not null)
+                    {
+                        var ismProduct = _ismFactoryService.MapProductTableResponseToIsmProduct(product);
+                        ismProduct.Id = line.Id;
+                        ismProduct.Qty = (int)line.Qty!;
+                        IsmProducts.Add(ismProduct);
+                    }
+                }
+            }
+        }
+    }
+
+    private bool FilterFunc(IsmProductLine element) => FilterFuncSearch(element, FilterResultsString);
+
+    private bool FilterFuncSearch(IsmProductLine element, string filterResults)
+    {
+        bool returnProduct = false;
+
+        if (element.Id is not null && element.Id.ToString()!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.SKU!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.Barcode!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        if (element.Price is not null && element.Price.ToString()!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        if (element.Qty.ToString()!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.Gender!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.StyleText!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.ColourText!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.SizeText!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.ProductName!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+
+        return returnProduct;
+    }
+
+    private void RowClickEvent(TableRowClickEventArgs<IsmProductLine> customerOrder)
+    {
+        // Do nothing to disable row clicks and override default
+    }
+
+    private string GetStatusLabel(int? statusId)
+    {
+        return statusId switch
+        {
+            (int)IsmHeaderStatus.New => "New",
+            (int)IsmHeaderStatus.InProgress => "In Progress",
+            (int)IsmHeaderStatus.Pending => "Pending",
+            (int)IsmHeaderStatus.Discrepancy => "Discrepancy",
+            (int)IsmHeaderStatus.Confirmed => "Confirmed",
+            (int)IsmHeaderStatus.Cancelled => "Cancelled",
+            (int)IsmHeaderStatus.Errored => "Errored",
+            _ => "Unknown"
+        };
+    }
+}

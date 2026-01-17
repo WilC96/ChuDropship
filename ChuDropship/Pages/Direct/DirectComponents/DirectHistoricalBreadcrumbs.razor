@@ -1,0 +1,9 @@
+<MudBreadcrumbs Items="_items"></MudBreadcrumbs>
+
+@code {
+    private List<BreadcrumbItem> _items = new List<BreadcrumbItem>
+    {
+        new BreadcrumbItem("Home", href: "Direct/Home", icon: Icons.Material.Filled.Home),
+        new BreadcrumbItem("Historical", href: null, disabled: true, icon: Icons.Material.Filled.Timelapse)
+    };
+}

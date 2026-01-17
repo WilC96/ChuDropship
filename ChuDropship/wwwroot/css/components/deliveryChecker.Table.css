@@ -1,0 +1,43 @@
+﻿.mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters {
+    height: 80px;
+}
+
+    .mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters .mud-table-pagination-display {
+        padding-left: 15px;
+        padding-right: 15px;
+    }
+
+        .mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters .mud-table-pagination-display .mud-table-pagination-caption .mud-table-pagination-information {
+            font-size: 18px;
+        }
+
+        .mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters .mud-table-pagination-display .mud-select .mud-input-control .mud-input .mud-input-slot {
+            font-size: 18px;
+        }
+
+.mud-toolbar {
+    height: 41px;
+}
+
+.mud-input-control > .mud-input-control-input-container > div.mud-input.mud-input-text {
+    margin-top: 0;
+}
+
+.chu-blurry-background-dialog {
+    backdrop-filter: blur(8px);
+}
+
+.delivery-reset-button {
+}
+
+    .delivery-reset-button .mud-button-label .mud-button-icon-start {
+        padding-bottom: 2px;
+    }
+
+.mud-icon-root.mud-svg-icon {
+    transition: transform 0.3s ease;
+}
+
+.delivery-reset-button:hover .mud-icon-root.mud-svg-icon {
+    transform: rotate(90deg);
+}

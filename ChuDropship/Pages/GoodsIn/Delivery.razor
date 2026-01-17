@@ -1,0 +1,143 @@
+@page "/Goods-in/Despatch"
+@page "/Goods-in/Despatch/{id:int}"
+
+
+@using ChuDropship.GoodsIn.BL;
+@using ChuDropship.GoodsIn.Entities.Deliveries;
+@using ChuDropship.GoodsIn.UX.Components.Deliveries
+@using ChuDropship.GoodsIn.UX.Components.Deliveries.DespatchLines
+@using global::Shared.StateContainers.Documentation;
+@using global::Shared.StateContainers.GoodsIn;
+
+
+@inherits BaseCompClass
+
+<head>
+    <link href="css/components/goodsIn.Edit.css" rel="stylesheet" />
+</head>
+
+<div class="row" style="margin-bottom: 13px;">
+    <div class="col-auto">
+        <MudText Typo="Typo.h4" Style="white-space:nowrap;padding-bottom:5px">
+            Retail Delivery Checker
+        </MudText>
+    </div>
+    <div class="col-auto">
+        <div class="row">
+            <div class="col-auto">
+                <div class="breadcrumb">
+                    <DeliveryBreadcrumbs></DeliveryBreadcrumbs>
+                </div>
+            </div>
+            <div class="delivery-back col-auto" style="padding-top:10px">
+                <a href="Goods-in/Home" style="padding: 0; border: none; background: none; cursor: pointer;">
+                    <MudIcon Icon="@Icons.Material.Filled.ArrowBack" Style="color: black" />
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (IsLoading)
+{
+    <p>Loading delivery details.</p>
+}
+else if (despatch != null)
+{
+    <CascadingValue Name="Despatch" Value="despatch">
+        <DespatchDetails OnConfirmation="DeliveryConfirmation"></DespatchDetails>
+    </CascadingValue>
+}
+else
+{
+    <div class="row">
+        <div class="col-12">
+            <p>Sorry, no despatch information found.</p>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Int32? Id { get; set; } = null;
+
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public String? DespatchRef { get; set; } = null;
+
+    [Inject]
+    private DocumentationState _documentationState { get; set; } = default!;
+
+    [Inject]
+    public NavigationManager NavigationManager { get; set; } = default!;
+
+    [Inject]
+    public IDespatches? DespatchService { get; set; } = null;
+
+    [Inject]
+    public ISnackbar Snackbar { get; set; } = default!;
+
+    [Inject]
+    public StateContainer StateContainer { get; set; } = default!;
+
+    DespatchHeader? despatch = null;
+    Boolean IsLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _documentationState.SetDocumentationUrlDeliveryChecker();
+
+        if (DespatchService != null)
+        {
+            if (Id != null)
+            {
+                despatch = await DespatchService.GetDespatchByIdAsync(Id, _cts.Token);
+                //despatch = await DespatchService.GetDespatchByIdAsync(134745, _cts.Token);
+            }
+            else if (!string.IsNullOrWhiteSpace(DespatchRef))
+            {
+                despatch = await DespatchService.GetDespatchByRefAsync(DespatchRef, _cts.Token);
+                //despatch = await DespatchService.GetDespatchByRefAsync("DS249850", _cts.Token); // amazon delivery test
+            }
+        }
+
+        IsLoading = false;
+        await Task.Delay(1);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && despatch != null && StateContainer != null)
+        {
+            await StateContainer.OnDeliveryView(despatch.DespatchRef!, _cts.Token);
+        }
+    }
+
+    // get screenshots of toast server
+    public async Task DeliveryConfirmation(ConfirmationResult confirmationResult)
+    {
+        // Call the toast service here as it's registered with the UI not the components
+        if (confirmationResult.IsSuccessful)
+        {
+            Snackbar.Add($"Despatch {despatch!.DespatchRef} has been confirmed.", Severity.Success);
+
+            IsLoading = true;
+
+            await Task.Delay(3500);
+
+            RefreshPage();
+        }
+        else
+        {
+            Snackbar.Add($"Something went wrong when trying to confirm {despatch!.DespatchRef}. {confirmationResult.GetErrorMessage()}", Severity.Error);
+        }
+    }
+
+    public void RefreshPage()
+    {
+        if (despatch != null)
+        {
+            NavigationManager.NavigateTo($"Goods-in/Despatch/{despatch.Id}", forceLoad: true);
+        }
+    }
+}

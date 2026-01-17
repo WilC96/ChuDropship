@@ -1,0 +1,157 @@
+@using Serilog;
+@using global::Shared.Model.DTOs.NewDirect;
+@inherits BaseCompClass
+
+@if (IsLoading)
+{
+    <div style="padding-top:6px">
+        <MudSkeleton SkeletonType="SkeletonType.Rectangle" Width="100%" Height="31px" />
+    </div>
+}
+else
+{
+    <div class="chu-deliverto-selector">
+        <MudSelect @bind-Value="PreselectValue" Style="background-color:white;width:100%;"
+                   Dense="true"
+                   Class="center-mud-dropdown"
+                   SelectedValuesChanged="OnSelectionMud"
+                   Variant="Variant.Outlined"
+                   T="string"
+                   MaxHeight="280"
+                   Placeholder="Select Deliver To"
+                   AnchorOrigin="Origin.BottomCenter">
+            @if (DeliverToSelectList.Any())
+            {
+                if (CurrentAddress is not null)
+                {
+                    <MudSelectItem T="string" Value="@(CurrentAddress.Label)">
+                        <div style="display: flex; align-items: center;">
+                            <p style="font-weight: bold; margin-bottom: 0;">Here:&nbsp;</p>
+                            <span>@CurrentAddress.Label (@CurrentAddress.Code)</span>
+                        </div>
+                    </MudSelectItem>
+                }
+
+                if (CustomerAddress is not null)
+                {
+                    <MudSelectItem T="string" Value="@(CustomerAddress.Label)">
+                        Customer Address
+                    </MudSelectItem>
+                }
+
+                <MudSelectItem T="string" Value="@("Alternate Address")">
+                    Alternate Address
+                </MudSelectItem>
+
+                <div class="chu-select-header">
+                    <MudSelectItem T="string">
+                        <p style="font-weight: bold; margin-bottom: 0;">Branches</p>
+                    </MudSelectItem>
+                </div>
+
+                foreach (var deliverTo in DeliverToSelectList.OrderBy(b => b.Label))
+                {
+                    <MudSelectItem T="string" Value="@deliverTo.Label">
+                        <div class="chu-deliverto-branch">
+                            @deliverTo.Label (@deliverTo.Code)
+                        </div>
+                    </MudSelectItem>
+                }
+            }
+        </MudSelect>
+    </div>
+}
+
+@code {
+
+    [CascadingParameter(Name = "DeliverToSelectList")]
+    public List<DirectStoreAddressDto> DeliverToSelectList { get; set; } = default!;
+
+    [CascadingParameter(Name = "DeliverToCustom")]
+    public List<DirectStoreAddressDto> DeliverToCustom { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback<DirectStoreAddressDto?> OnDeliverToSelected { get; set; }
+
+    public List<DirectStoreAddressDto> AllAddresses { get; set; } = new();
+
+    public DirectStoreAddressDto? CustomerAddress { get; set; }
+    public DirectStoreAddressDto? CurrentAddress { get; set; }
+
+    public string? PreselectValue { get; set; }
+
+    private bool IsLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        DeliverToSelectList = RemoveShopStock(DeliverToSelectList);
+
+        AllAddresses.AddRange(DeliverToSelectList);
+
+        CustomerAddress = DeliverToCustom.Where(x => !string.IsNullOrEmpty(x.Label)).FirstOrDefault(x => x.Label!.Equals("Customer Address"));
+        CurrentAddress = DeliverToCustom.Where(x => !string.IsNullOrEmpty(x.Label)).FirstOrDefault(x => !x.Label!.Equals("Customer Address")); //DeliverToCustom only has 2 items
+
+        if (CurrentAddress is not null)
+        {
+            AllAddresses.Add(CurrentAddress);
+        }
+
+        if (CustomerAddress is not null)
+        {
+            AllAddresses.Add(CustomerAddress);
+        }
+
+        IsLoading = false;
+        await Task.Delay(1);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            if (!string.IsNullOrEmpty(CurrentAddress?.Label))
+            {
+                await ApplyPreselectValue(CurrentAddress.Label);
+            }
+        }
+    }
+
+    public async Task OnSelectionMud(IEnumerable<string> values)
+    {
+        if (!values.Any())
+        {
+            return;
+        }
+
+        string addressLabel = values.First();
+
+        DirectStoreAddressDto? newDirectStoreAddress = null;
+
+        if (!string.IsNullOrWhiteSpace(addressLabel) && !addressLabel.Equals("Alternate Address"))
+        {
+            newDirectStoreAddress = AllAddresses.First(b => b.Label == addressLabel);
+        }
+
+        await OnDeliverToSelected.InvokeAsync(newDirectStoreAddress);
+    }
+
+    public async Task ApplyPreselectValue(string value)
+    {
+        PreselectValue = value;
+
+        IEnumerable<string> singleStringCollection = new List<string> { value };
+        await OnSelectionMud(singleStringCollection);
+
+        await Task.Delay(1);
+    }
+
+    private List<DirectStoreAddressDto> RemoveShopStock(List<DirectStoreAddressDto> addresses)
+    {
+        if (addresses == null || addresses.Count == 0)
+        {
+            return new List<DirectStoreAddressDto>();
+        }
+
+        return addresses.Where(address => address.Label?.Contains("Shop Stock") != true).ToList();
+    }
+}

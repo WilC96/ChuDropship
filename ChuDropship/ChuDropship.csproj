@@ -1,0 +1,90 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+
+  <ItemGroup>
+	<PackageReference Include="Append.Blazor.Printing" Version="6.3.0" />
+	<PackageReference Include="AspNetCore.HealthChecks.UI.Client" Version="8.0.1" />
+	<PackageReference Include="Blazored.LocalStorage" Version="4.3.0" />
+	<PackageReference Include="Blazored.SessionStorage" Version="2.4.0" />
+	<PackageReference Include="Blazored.Toast" Version="3.2.2" />
+	<PackageReference Include="FluentValidation" Version="11.10.0" />
+	<PackageReference Include="Google.Apis.Auth" Version="1.60.0" />
+	<PackageReference Include="Google.Apis.MyBusinessAccountManagement.v1" Version="1.60.0.2939" />
+	<PackageReference Include="Google.Apis.MyBusinessBusinessInformation.v1" Version="1.60.0.2890" />
+	<PackageReference Include="Microsoft.AspNetCore.Authentication.Negotiate" Version="8.0.11" />
+	<PackageReference Include="Microsoft.Extensions.Http.Polly" Version="9.0.0" />
+	<PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="8.10.0" />
+	<PackageReference Include="Microsoft.Extensions.Resilience" Version="8.10.0" />
+	<PackageReference Include="morelinq" Version="3.4.2" />
+	<PackageReference Include="MudBlazor" Version="7.15.0" />
+	<PackageReference Include="Serilog" Version="4.2.0" />
+	<PackageReference Include="Serilog.AspNetCore" Version="6.1.0" />
+	<PackageReference Include="Serilog.Expressions" Version="5.0.0" />
+	<PackageReference Include="Serilog.Extensions.Hosting" Version="8.0.0" />
+	<PackageReference Include="Serilog.Extensions.Logging" Version="8.0.0" />
+	<PackageReference Include="Serilog.Sinks.Console" Version="6.0.0" />
+	<PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
+	<PackageReference Include="System.Configuration.ConfigurationManager" Version="8.0.1" />
+	<PackageReference Include="Tewr.Blazor.FileReader" Version="3.3.1.21360" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ChuDropship.Client.Api\ChuDropship.Client.Api.csproj" />
+    <ProjectReference Include="..\ChuDropship.Client.BigCommerce\ChuDropship.Client.BigCommerce.csproj" />
+    <ProjectReference Include="..\ChuDropship.CustomerHistory.BL\ChuDropship.CustomerHistory.BL.csproj" />
+    <ProjectReference Include="..\ChuDropship.Direct.BL\ChuDropship.Direct.BL.csproj" />
+    <ProjectReference Include="..\ChuDropship.Extensions\ChuDropship.Extensions.csproj" />
+    <ProjectReference Include="..\ChuDropship.Generic.UI\ChuDropship.Generic.UI.csproj" />
+    <ProjectReference Include="..\ChuDropship.GoodsIn.BL\ChuDropship.GoodsIn.BL.csproj" />
+    <ProjectReference Include="..\ChuDropship.GoodsIn.Entities\ChuDropship.GoodsIn.Entities.csproj" />
+    <ProjectReference Include="..\ChuDropship.GoodsIn.UX\ChuDropship.GoodsIn.UX.csproj" />
+    <ProjectReference Include="..\ChuDropship.ISM.BL\ChuDropship.ISM.BL.csproj" />
+    <ProjectReference Include="..\ChuDropship.ISM.UX\ChuDropship.ISM.UX.csproj" />
+    <ProjectReference Include="..\ChuDropship.OpeningTimes.BL\ChuDropship.OpeningTimes.BL.csproj" />
+    <ProjectReference Include="..\ChuDropship.OpeningTimes.UX\ChuDropship.OpeningTimes.UX.csproj" />
+    <ProjectReference Include="..\ChuDropship.SqlDataAccess\ChuDropship.SqlDataAccess.csproj" />
+    <ProjectReference Include="..\ChuDropship.StockEnquiry.BL\ChuDropship.StockEnquiry.BL.csproj" />
+    <ProjectReference Include="..\Shared\Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Update="appsettings.Development.json">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Update="appsettings.intranet.json">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Update="appsettings.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Update="Components\NavBarFullWidthVersionTwo.razor">
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
+    <Content Update="Pages\InternalStockMovement\IsmComponents\IsmProcessedDetailsBreadcrumbs.razor">
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
+    <Content Update="Pages\InternalStockMovement\IsmComponents\IsmHomeLoader.razor">
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
+    <Content Update="Pages\InternalStockMovement\IsmForm.razor">
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
+    <Content Update="Pages\InternalStockMovement\IsmReturnsComponents\ReturnsProcessedDetailsDialog.razor">
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
+    <Content Update="Pages\InternalStockMovement\IsmReturnsHome.razor">
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
+    <Content Update="wwwroot\css\components\stock.Adjustments.css">
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
+</Project>

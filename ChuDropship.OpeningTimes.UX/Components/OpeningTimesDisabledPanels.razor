@@ -1,0 +1,110 @@
+<MudExpansionPanels Dense="true" Square="true" Style="margin-top: 10px">
+    <MudExpansionPanel Disabled="true">
+        <TitleContent>
+            <div style="height:30px">
+                <div style="display: flex;justify-content: space-around">
+                    <div></div>
+                    <div style="width:120px;align-content:flex-start">
+                        <MudCheckBox @bind-Checked="DummyBool"
+                                     T="bool"
+                                     Disabled="true"
+                                     Label="Closed"
+                                     LabelPosition="LabelPosition.Start"
+                                     Color="Color.Dark"
+                                     Size="Size.Small"></MudCheckBox>
+                    </div>
+                    <div style="width:120px;text-align:left;padding: 10px 0 0 0">
+                        <MudText>Monday</MudText>
+                    </div>
+                    <div style="width:120px; align-content:end;padding: 10px 0 0 0">
+                        <MudText>00:00 - 00:00</MudText>
+                    </div>
+                    <div></div>
+                </div>
+            </div>
+        </TitleContent>
+        <ChildContent>
+            <div class="flex-container">
+                <div style="display: flex;justify-content: center;width:100%;max-width:40px">
+                    <MudText Style="margin: auto">Opening:</MudText>
+                </div>
+                <div class="chu-ot-selector">
+                    <MudSelect Style="margin-top: 15px" T="string"
+                               @bind-Value="DummyString"
+                               Label="Hour"
+                               Variant="Variant.Outlined" Margin="Margin.Dense"
+                               AnchorOrigin="Origin.BottomCenter">
+                        @for (var i = 0; i < 24; i++)
+                        {
+                            if (i < 10)
+                            {
+                                var selectionValue = $"0{i}";
+
+                                <MudSelectItem T="string" Value="@(selectionValue)" />
+                            }
+                            else
+                            {
+                                <MudSelectItem T="string" Value="@(i.ToString())" />
+                            }
+                        }
+                    </MudSelect>
+                </div>
+                <div class="chu-ot-selector">
+                    <MudSelect Style="margin-top: 15px" T="string"
+                               @bind-Value="DummyString"
+                               Label="Minute"
+                               Variant="Variant.Outlined" Margin="Margin.Dense"
+                               AnchorOrigin="Origin.BottomCenter">
+                        <MudSelectItem T="string" Value="@("00")" />
+                        <MudSelectItem T="string" Value="@("15")" />
+                        <MudSelectItem T="string" Value="@("30")" />
+                        <MudSelectItem T="string" Value="@("45")" />
+                    </MudSelect>
+                </div>
+                <div style="width:1px"></div>
+                <div style="display: flex;justify-content: center;width:100%;max-width:40px">
+                    <MudText Style="margin: auto">Closing:</MudText>
+                </div>
+                <div class="chu-ot-selector">
+                    <MudSelect Style="margin-top: 15px" T="string"
+                               @bind-Value="DummyString"
+                               Label="Hour"
+                               Variant="Variant.Outlined" Margin="Margin.Dense"
+                               AnchorOrigin="Origin.BottomCenter">
+                        @for (var i = 0; i < 24; i++)
+                        {
+                            if (i < 10)
+                            {
+                                var selectionValue = $"0{i}";
+
+                                <MudSelectItem T="string" Value="@(selectionValue)" />
+                            }
+                            else
+                            {
+                                <MudSelectItem T="string" Value="@(i.ToString())" />
+                            }
+                        }
+                    </MudSelect>
+                </div>
+                <div class="chu-ot-selector">
+                    <MudSelect Style="margin-top: 15px" T="string"
+                               @bind-Value="DummyString"
+                               Label="Minute"
+                               Variant="Variant.Outlined" Margin="Margin.Dense"
+                               AnchorOrigin="Origin.BottomCenter">
+                        <MudSelectItem T="string" Value="@("00")" />
+                        <MudSelectItem T="string" Value="@("15")" />
+                        <MudSelectItem T="string" Value="@("30")" />
+                        <MudSelectItem T="string" Value="@("45")" />
+                    </MudSelect>
+                </div>
+            </div>
+        </ChildContent>
+    </MudExpansionPanel>
+</MudExpansionPanels>
+
+
+@code {
+    private bool DummyBool;
+    private string DummyString { get; set; } = default!;
+}

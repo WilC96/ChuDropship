@@ -1,0 +1,33 @@
+@using Microsoft.Extensions.Options;
+@using ChuDropship.GoodsIn.BL;
+@using ChuDropship.GoodsIn.Entities.Deliveries;
+
+<div class="table-responsive mb-3">
+    <table class="table table-bordered table-striped table-hover table-sm">
+        <thead>
+            <tr>
+                <th>
+                    <MudSkeleton SkeletonType="SkeletonType.Rectangle" Width="100%" Height="70px" />
+                </th>
+            </tr>
+        </thead>
+        <tbody>
+            @for (int i = 0; i <= (CountOfLines is not null ? CountOfLines : _deliveryCheckerConfig?.Value?.MinLinesForAutoPopulate is not null ? _deliveryCheckerConfig?.Value?.MinLinesForAutoPopulate : 40); i++)
+            {
+                <tr>
+                    <td>
+                        <MudSkeleton SkeletonType="SkeletonType.Rectangle" Width="100%" Height="35px" />
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [CascadingParameter(Name = "CountOfLines")]
+    public int? CountOfLines { get; set; }
+
+    [Inject]
+    public IOptions<DeliveryCheckerConfig>? _deliveryCheckerConfig { get; set; }
+}

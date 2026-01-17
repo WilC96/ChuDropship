@@ -1,0 +1,523 @@
+@page "/Direct/Orders"
+@using ChuDropship.Client.Interlink;
+@using ChuDropship.Extensions;
+@using ChuDropship.Pages.Direct.DirectComponents
+@using ChuDropship.Pages.Direct.DirectComponents.Dialogs;
+@using ChuDropship.Pages.Direct.DirectComponents.Loaders
+@using ChuDropship.SqlDataAccess;
+@using System.Diagnostics;
+@using global::Shared.Model.Interlink.Direct;
+@using global::Shared.Model.SSMS.Direct;
+@using global::Shared.StateContainers.Documentation;
+
+@inherits BaseCompClass
+
+<head>
+    <link href="css/components/new.DirectOrders.css" rel="stylesheet" />
+</head>
+
+<PageTitle>Chu Dropship - Direct Customer Orders</PageTitle>
+
+<div class="page">
+    <main>
+        <div class="d-flex justify-content-between" style="margin-bottom: 13px">
+            <div class="row">
+                <div class="col-auto">
+                    <MudText Typo="Typo.h4" Style="white-space:nowrap;padding-bottom:5px">
+                        Customer Orders
+                    </MudText>
+                </div>
+                <div class="col-auto">
+                    <div class="breadcrumb">
+                        <DirectBreadcrumbs></DirectBreadcrumbs>
+                    </div>
+                </div>
+                <div class="chu-direct-orders-back col-auto" style="padding-top:10px; opacity: 0;">
+                    <a href="Direct/Home" style="padding: 0; border: none; background: none; cursor: pointer;">
+                        <MudIcon Icon="@Icons.Material.Filled.ArrowBack" Style="color: black" />
+                    </a>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(HOUser))
+            {
+                <MudText Class="pt-2" Typo="Typo.h5" Style="white-space:nowrap;padding-bottom:5px">
+                    Hello, @HOUser
+                </MudText>
+            }
+            else if (!string.IsNullOrEmpty(BranchName) && !string.IsNullOrEmpty(BranchCode))
+            {
+                <MudText Class="pt-2" Typo="Typo.h5" Style="white-space:nowrap;padding-bottom:5px">
+                    Hello, @(ChuDropshipStringHelper.TruncateString(BranchName, 14)) (@BranchCode)
+                </MudText>
+            }
+        </div>
+
+        @if (string.IsNullOrEmpty(BranchCode))
+        {
+            <div style="margin-top:13px;">
+                <MudPaper Outlined="true" Square="true">
+                    <div class="px-3 pb-1">
+                        <h5 class="pt-3" style="margin-bottom: 0;">
+                            Search Interlink Orders (Head Office Only)
+                        </h5>
+                    </div>
+
+                    <div class="row px-4">
+                        <div class="col-12 col-md-6 col-lg-8 pt-1 mb-3">
+                            <MudDateRangePicker MaxDate="NodaTimeDateHelper.GetLondonEquivalentTime(DateTime.Today)" DateFormat="yyyy-MM-dd" Label="Select start and end date (yyyy-mm-dd)" ShowToolbar="false" Editable="true" Clearable="true" @bind-DateRange="StartEndDateParam" Elevation="3" Color="Color.Secondary" />
+                        </div>
+
+                        <div class="col-12 col-md-6 col-lg-4 pt-1 mb-3">
+                            <MudSelect @bind-Value="SearchParams.OrderStatus" MaxHeight="320" AnchorOrigin="Origin.BottomCenter" Clearable="true" Label="Order Status">
+                                <MudSelectItem Value="@("PO")">PO (Postponed)</MudSelectItem>
+                                <MudSelectItem Value="@("PP")">PP (Picking)</MudSelectItem>
+                                <MudSelectItem Value="@("DP")">DP (Despatched)</MudSelectItem>
+                                <MudSelectItem Value="@("AL")">AL (Allocated)</MudSelectItem>
+                                <MudSelectItem Value="@("PA")">PA (Partially Allocated)</MudSelectItem>
+                                <MudSelectItem Value="@("BO")">BO (Back Order)</MudSelectItem>
+                                <MudSelectItem Value="@("CA")">CA (Cancelled)</MudSelectItem>
+                            </MudSelect>
+                        </div>
+                    </div>
+
+                    <div class="row chu-customer-order-search px-4 py-2">
+                        <div class="col-12 col-md-6 col-lg-4 col-xl-3 mb-3">
+                            <label for="customerNumber">Customer Number</label>
+                            <input @bind="@SearchParams.CustomerNumber" @bind:event="oninput" type="number" id="customerNumber" name="customerNumber">
+                        </div>
+
+                        <div class="col-12 col-md-6 col-lg-4 col-xl-3 mb-3">
+                            <label for="orderRef">Order Reference</label>
+                            <input @bind="@SearchParams.OrderRef" type="text" id="orderRef" name="orderRef">
+                        </div>
+
+                        <div class="col-12 col-md-6 col-lg-4 col-xl-3 mb-3">
+                            <label for="orderRef">Pcode</label>
+                            <input @bind="@SearchParams.Pcode" type="text" id="orderRef" name="orderRef">
+                        </div>
+
+                        <div class="col-12 col-md-6 col-lg-4 col-xl-3 mb-3">
+                            <label for="orderRef">Results Limit (999 max)</label>
+                            <input @bind="@SearchParams.ResultsLimit" @bind:event="oninput" type="number" id="resultsLimit" name="resultsLimit">
+                        </div>
+                    </div>
+
+                    <div class="pb-3" style="display: grid; place-items: center;">
+                        <MudButton Class="rounded-0" OnClick="SearchCustomerDirectOrders"
+                                   Size="Size.Large"
+                                   Disabled="IsLoading"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Dark">
+
+                            @if (IsSearching)
+                            {
+                                <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                                <MudText Class="ms-2">Processing</MudText>
+                            }
+                            else
+                            {
+                                <MudText>Search</MudText>
+                            }
+                        </MudButton>
+                    </div>
+                </MudPaper>
+            </div>
+        }
+
+        <div class="my-3 chu-table-result-filter" style="border-top: 2px solid rgb(26, 25, 21)">
+            @if (IsLoading)
+            {
+                <DirectCustomerOrdersLoader />
+            }
+            else
+            {
+                if (!Orders.Any())
+                {
+                    <div class="py-2" style="display: grid; place-items: center; text-align: center;">
+                        <h5>No orders to display</h5>
+                    </div>
+                }
+                else
+                {
+                    <MudTable Items="@Orders"
+                              Filter="new Func<OrderTableItemDto,bool>(FilterFunc)"
+                              Dense="true"
+                              Square="true"
+                              FixedHeader="true"
+                              Bordered="true"
+                              Striped="true"
+                              Elevation="1"
+                              RowStyleFunc="RowStyleFunc"
+                              OnRowClick="RowClickEvent"
+                              T="OrderTableItemDto">
+                        <ToolBarContent>
+                            <MudText Typo="Typo.h6">Raised Orders (@Orders?.Count())</MudText>
+                            <MudSpacer />
+                            <MudTextField @bind-Value="@FilterResultsString"
+                                          Immediate="true"
+                                          Clearable="true"
+                                          Placeholder="Filter Orders"
+                                          Adornment="Adornment.Start"
+                                          AdornmentIcon="@Icons.Material.Filled.Search"
+                                          IconSize="Size.Medium"
+                                          Class="mt-0 pt-0"></MudTextField>
+                        </ToolBarContent>
+                        <HeaderContent>
+                            <MudTh>Order Reference</MudTh>
+                            <MudTh>Customer Number</MudTh>
+                            <MudTh>Customer Name</MudTh>
+                            <MudTh>Status</MudTh>
+                            <MudTh>Order Date</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>
+                                @(!string.IsNullOrEmpty(context.OrderReference) ? context.OrderReference : "")
+                            </MudTd>
+                            <MudTd>
+                                @context.CustomerNumber
+                            </MudTd>
+                            <MudTd>
+                                @context.CustomerName
+                            </MudTd>
+                            <MudTd>
+                                @context.StatusCode
+                            </MudTd>
+                            <MudTd>
+                                @context.OrderDate
+                            </MudTd>
+                        </RowTemplate>
+                        <PagerContent>
+                            <MudTablePager />
+                        </PagerContent>
+                    </MudTable>
+                }
+            }
+        </div>
+
+    </main>
+</div>
+
+@code {
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public string? BranchName { get; set; } = null;
+
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public string? BranchCode { get; set; } = null;
+
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public string? HOUser { get; set; } = null;
+
+    [Inject]
+    public IDialogService? _dialogService { get; set; }
+
+    [Inject]
+    public ISnackbar _snackbar { get; set; } = default!;
+
+    [Inject]
+    private DocumentationState _documentationState { get; set; } = default!;
+
+    [Inject]
+    private IAzureSqlDataAccessClient _azureSqlDataAccessClient { get; set; } = default!;
+
+    [Inject]
+    private IInterlinkClient _interlinkClient { get; set; } = default!;
+
+    [Inject]
+    private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = default!;
+
+    private SearchParamsModel SearchParams { get; set; } = new();
+    private DateRange? StartEndDateParam { get; set; }
+
+    private string FilterResultsString = "";
+
+    private bool IsLoading { get; set; }
+    private bool IsSearching { get; set; }
+
+    private List<EposCustomerOrdersDto>? InitialOrdersFromAzure { get; set; } = new();
+
+    private List<OrderTableItemDto> Orders { get; set; } = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!IsLoading)
+        {
+            IsLoading = true;
+
+            if (SearchParams.ResultsLimit is null)
+            {
+                SearchParams.ResultsLimit = 200;
+            }
+
+            await Task.Delay(1);
+        }
+
+        if (!string.IsNullOrEmpty(BranchCode))
+        {
+            InitialOrdersFromAzure = await _azureSqlDataAccessClient.SelectEposCustomerOrdersAsync(_cts.Token, createdBy: BranchCode);
+        }
+        else
+        {
+            InitialOrdersFromAzure = await _azureSqlDataAccessClient.SelectEposCustomerOrdersAsync(_cts.Token);
+        }
+
+        if (InitialOrdersFromAzure is not null && InitialOrdersFromAzure.Any())
+        {
+            await MapTheData(null, InitialOrdersFromAzure);
+        }
+
+        //DirectCustomerOrderDetailResponse? heythere = await _interlinkClient.GetCustomerDirectOrdersAsync("108494", _cts.Token);
+
+        //List<DirectCustomerOrderSearchResponse> heythere2 = await _interlinkClient.SearchCustomerDirectOrdersAsync(_cts.Token, orderRef: "108494");
+
+        //List<DirectCustomerOrderSearchResponse> heythere3 = await _interlinkClient.SearchCustomerDirectOrdersAsync(_cts.Token, startDate: DateTime.Today.Date.AddDays(-3));
+        /*
+        ReceiptNumber is order ref
+        Int32? customerNumber
+        String? orderRef
+        DateTime? startDate
+        DateTime? endDate
+        String? orderType
+        String? orderStatus
+        String? lotRef
+        String? pcode
+         */
+
+        IsLoading = false;
+        await Task.Delay(1);
+    }
+
+    //protected override async Task OnAfterRenderAsync(bool firstRender)
+    //{
+    //    if (firstRender)
+    //    {
+
+    //    }
+    //}
+
+    private async Task SearchCustomerDirectOrders()
+    {
+        if (!IsLoading)
+        {
+            IsLoading = true;
+            IsSearching = true;
+            await Task.Delay(1);
+        }
+
+        var stopwatch = Stopwatch.StartNew();
+
+        Orders.Clear();
+
+        if (StartEndDateParam is not null && StartEndDateParam.Start is not null && StartEndDateParam.End is not null)
+        {
+            if (StartEndDateParam.Start > StartEndDateParam.End)
+            {
+                _snackbar?.Add("Date filter not applied - End date cannot be before start date", Severity.Warning);
+                SearchParams.StartDate = null;
+                SearchParams.EndDate = null;
+            }
+            else
+            {
+                SearchParams.StartDate = StartEndDateParam.Start;
+                SearchParams.EndDate = StartEndDateParam.End;
+            }
+        }
+
+        List<DirectCustomerOrderSearchResponse> searchResultsFromInterlink = await _interlinkClient.SearchCustomerDirectOrdersAsync(
+            _cts.Token,
+            SearchParams.CustomerNumber,
+            SearchParams.OrderRef,
+            SearchParams.StartDate,
+            SearchParams.EndDate,
+            "Direct",
+            SearchParams.OrderStatus,
+            null,
+            SearchParams.Pcode,
+            SearchParams.ResultsLimit is not null ? (int)SearchParams.ResultsLimit : 200);
+
+        if (searchResultsFromInterlink is not null && searchResultsFromInterlink.Any())
+        {
+            await MapTheData(searchResultsFromInterlink, null);
+        }
+
+        stopwatch.Stop();
+
+        if (stopwatch.ElapsedMilliseconds < 250)
+        {
+            await Task.Delay((int)(250 - stopwatch.ElapsedMilliseconds));
+        }
+
+        SearchParams.StartDate = null;
+        SearchParams.EndDate = null;
+
+        IsLoading = false;
+        IsSearching = false;
+        await Task.Delay(1);
+    }
+
+    private async Task MapTheData(List<DirectCustomerOrderSearchResponse>? interlinkSearch, List<EposCustomerOrdersDto>? initListFromAzure)
+    {
+        Orders.Clear();
+
+        if (interlinkSearch is not null && interlinkSearch.Any())
+        {
+            foreach (var order in interlinkSearch)
+            {
+                Orders.Add(new()
+                    {
+                        OrderReference = order.OrderReference,
+                        CustomerNumber = order.CustomerNumber,
+                        CustomerName = order.CustomerName,
+                        StatusCode = order.StatusCode,
+                        OrderDate = order.OrderDate
+                    });
+            }
+        }
+        else if (initListFromAzure is not null && initListFromAzure.Any())
+        {
+            foreach (var order in initListFromAzure)
+            {
+                Orders.Add(new()
+                    {
+                        OrderReference = $"F{order.Id.ToString()}",
+                        CustomerNumber = order.CustomerNumber,
+                        CustomerName = order.CustomerName,
+                        StatusCode = order.Status,
+                        OrderDate = order.Created
+                    });
+            }
+        }
+
+        await Task.Delay(1);
+    }
+
+    private string? RowStyleFunc(OrderTableItemDto line, int index)
+    {
+        return null;
+    }
+
+    private bool FilterFunc(OrderTableItemDto element) => FilterFuncSearch(element, FilterResultsString);
+
+    private bool FilterFuncSearch(OrderTableItemDto element, string filterResults)
+    {
+        bool returnLines = false;
+
+        if (string.IsNullOrEmpty(filterResults))
+        {
+            returnLines = true;
+        }
+        else if (!string.IsNullOrEmpty(element?.OrderReference) && element.OrderReference.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnLines = true;
+        }
+        else if (!string.IsNullOrEmpty(element?.CustomerNumber) && element.CustomerNumber.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnLines = true;
+        }
+
+        return returnLines;
+    }
+
+    private async Task RowClickEvent(TableRowClickEventArgs<OrderTableItemDto> tableRowClickEventArgs)
+    {
+        var orderRef = tableRowClickEventArgs.Item.OrderReference;
+        var customerName = tableRowClickEventArgs.Item.CustomerName;
+
+        string? created = null;
+
+        if (tableRowClickEventArgs.Item.OrderDate is not null)
+        {
+            DateTime nonNullDate = (DateTime)tableRowClickEventArgs.Item.OrderDate;
+            created = nonNullDate.ToString("yyyy-MM-dd");
+        }
+
+        if (!string.IsNullOrEmpty(orderRef))
+        {
+            var modalParams = new DialogParameters();
+            modalParams.Add("OrderRef", orderRef);
+            modalParams.Add("Created", created);
+            modalParams.Add("CustomerName", customerName);
+
+            var modalOptions = new DialogOptions()
+                {
+                    MaxWidth = MaxWidth.False,
+                    BackgroundClass = "chu-blurry-background-dialog"
+                };
+
+            await _dialogService!.ShowAsync<CustomerOrderDetailsDialog>("Order Details", modalParams, modalOptions);
+        }
+    }
+
+    public class SearchParamsModel
+    {
+        private int? _customerNumber;
+        public int? CustomerNumber
+        {
+            get => _customerNumber;
+            set
+            {
+                if (value.HasValue)
+                {
+                    string cleanedValue = new string(value.ToString()?.Where(char.IsDigit).ToArray());
+
+                    if (cleanedValue.Length > 10)
+                    {
+                        _customerNumber = int.Parse(cleanedValue.Substring(0, 10));
+                    }
+                    else
+                    {
+                        _customerNumber = int.Parse(cleanedValue);
+                    }
+                }
+                else
+                {
+                    _customerNumber = null;
+                }
+            }
+        }
+
+        private int? _resultsLimit;
+        public int? ResultsLimit
+        {
+            get => _resultsLimit;
+            set
+            {
+                if (value.HasValue)
+                {
+                    string cleanedValue = new string(value.ToString()?.Where(char.IsDigit).ToArray());
+
+                    if (cleanedValue.Length > 3)
+                    {
+                        _resultsLimit = int.Parse(cleanedValue.Substring(0, 3));
+                    }
+                    else
+                    {
+                        _resultsLimit = int.Parse(cleanedValue);
+                    }
+                }
+                else
+                {
+                    _resultsLimit = null;
+                }
+            }
+        }
+
+        public string? OrderRef { get; set; }
+        public DateTime? StartDate { get; set; }
+        public DateTime? EndDate { get; set; }
+        public string? OrderStatus { get; set; }
+        public string? Pcode { get; set; }
+    }
+
+    public class OrderTableItemDto
+    {
+        public string? OrderReference { get; set; }
+        public string? CustomerNumber { get; set; }
+        public string? CustomerName { get; set; }
+        public string? StatusCode { get; set; }
+        public DateTime? OrderDate { get; set; }
+    }
+}

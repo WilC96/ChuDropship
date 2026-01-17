@@ -1,0 +1,536 @@
+@using MudBlazor;
+@using System.Text.Json;
+@using ChuDropship.SqlDataAccess;
+@using ChuDropship.SqlDataAccess.IntranetServer
+@using global::Shared.Model.DTOs.StockEnquiry;
+@using global::Shared.Model.StoreCodes;
+@using global::Shared.StateContainers.Documentation;
+@using global::Shared.StateContainers.GoodsIn;
+@using global::Shared.StateContainers.UserInfo;
+
+@implements IDisposable
+
+<head>
+    <link href="css/components/navbar.css" rel="stylesheet" />
+</head>
+
+<MudLayout>
+    <MudAppBar Class="top-row d-inline-flex justify-content-start"
+               Elevation="0"
+               Dense="true">
+
+        <MudIconButton Icon="@(OpenNavDrawer ? Icons.Material.Filled.MenuOpen : Icons.Material.Filled.Menu)"
+                       Size="Size.Large"
+                       Color="Color.Inherit"
+                       Edge="Edge.Start"
+                       OnClick="@ToggleNavDrawer" />
+
+        <div style="width:144px; background-color:#1a1915;padding-bottom:2px" class="text-white ps-2 pe-1">
+            <a href="./" class="ms-0">
+                <img src="@LogoImg" alt="Chu" width="114" height="42" id="pageChuDropshippingLogo" />
+            </a>
+        </div>
+
+        <div data-branch-code="@_retailDeliveryLoginState.BranchCodeOrNotBranch" style="width:15px" />
+
+        <MudButtonGroup Color="Color.Primary" Variant="Variant.Text">
+            @* <MudButton OnClick='() => ExternalLaunchAndTrackAsync("Labour", "https://ezlmappdc2f.adp.com/ezLaborManagerNet/Login/Login.aspx?lng=en-GB")'>
+            <MudText Typo="Typo.subtitle2">
+            ADP E-Labour
+            </MudText>
+            </MudButton> *@
+
+            <MudButton OnClick='() => InternalLaunchNoTracking("ISM/Returns/Home")'>
+                <MudText Typo="Typo.subtitle2">
+                    ISM Returns
+                </MudText>
+            </MudButton>
+
+            
+
+
+            @if (!UserInfoService.IsUsingBusinessCentral && !IsLoading)
+            {
+                <MudButton OnClick='() => ExternalLaunchAndTrackAsync("Place Direct Orders", "http://intranet/DirectWebform")'>
+                    <MudText Typo="Typo.subtitle2">
+                        Place Direct Orders
+                    </MudText>
+                </MudButton>
+            }
+
+            <MudButton OnClick='() => InternalLaunchNoTracking("Direct/Home")'>
+            <MudText Typo="Typo.subtitle2">
+            ND
+            </MudText>
+            </MudButton>
+
+            <MudButton OnClick='() => InternalLaunchNoTracking("ISM/Home")'>
+            <MudText Typo="Typo.subtitle2">
+            NI
+            </MudText>
+            </MudButton>
+
+            <MudIconButton Size="Size.Large" Icon="@Icons.Material.Filled.Help" Style="color: white" OnClick="LaunchDocumentation"></MudIconButton>
+        </MudButtonGroup>
+
+
+    </MudAppBar>
+
+
+    <MudDrawer @bind-Open="@OpenNavDrawer"
+               ClipMode="DrawerClipMode.Always"
+               Elevation="1"
+               Style="background-color:#f7f7f7"
+               Width="700px"
+               Variant="@DrawerVariant.Temporary">
+        <div class="scroll-container">
+            <MudNavMenu>
+                <div style="padding: 15px 25px 25px 0">
+                    <div style="display: flex; flex-direction: column; justify-content: space-around">
+
+                        <div class="mb-4" style="padding-left: 25px">
+                            <EditForm Model="@StockQuerySearchModelLoose" OnSubmit="SearchStockWithModelLoose">
+                                <div style="display: flex; justify-content: flex-start; align-items: baseline;">
+                                    <div style="width: 100%">
+                                        <MudTextField @bind-Value="StockQuerySearchModelLoose.StockSearchQuery"
+                                                      For="@(() => StockQuerySearchModelLoose.StockSearchQuery)"
+                                                      Class="navbar-stock-search"
+                                                      Disabled="IsDisabled"
+                                                      MaxLength="30"
+                                                      Label="Search Stock"
+                                                      Variant="Variant.Outlined"
+                                                      Adornment="Adornment.End"
+                                                      AdornmentIcon="@Icons.Material.Filled.Search" />
+                                    </div>
+                                    <div style="margin-left: 20px; align-self: center; height: 54px; padding-top: 4px">
+                                        <div style="height: 100%;">
+                                            <MudButton Class="rounded-0" Size="Size.Large" ButtonType="ButtonType.Submit" Variant="Variant.Outlined" Color="Color.Dark" Style="height: 100%;">Search</MudButton>
+                                        </div>
+                                    </div>
+                                </div>
+                            </EditForm>
+                        </div>
+
+                        <div class="nav-header-text-positioning">
+                            <MudText Typo="Typo.h6" Style="font-size: 26px">Customer</MudText>
+                        </div>
+                        <div>
+                            <div class="col-12">
+                                <div class="row">
+
+                                    <div class="col-12 col-sm-6 col-md-4 col-lg-4 mb-4 d-flex">
+                                        <a class="nav-anchor-customer anchor-home card border-left border-right border-bottom w-100"
+                                           @onclick='() => InternalLaunchAndTrackAsync("Customer History", "Customer-history/Home")'>
+                                            <div class="card-header-home pb-1">
+                                                <i class="icon nav-icon-customer">
+                                                    <MudIcon Icon="@Icons.Material.Filled.ShoppingBasket" Size="Size.Large" />
+                                                </i>
+                                                <MudText Class="nav-button-text" Typo="Typo.h6">Customer History</MudText>
+                                            </div>
+                                        </a>
+                                    </div>
+
+                                    @*<div class="col-12 col-sm-6 col-md-4 col-lg-4 mb-4 d-flex">
+                                    <a class="nav-anchor-customer anchor-home card border-left border-right border-bottom w-100"
+                                    @onclick='() => InternalLaunchNoTracking("Giftcard-manage/Home")'>
+                                    <div class="card-header-home pb-1">
+                                    <i class="icon nav-icon-customer">
+                                    <MudIcon Icon="@Icons.Material.Filled.CardGiftcard" Size="Size.Large" />
+                                    </i>
+                                    <MudText Class="nav-button-text" Typo="Typo.h6">Manage Giftcard</MudText>
+                                    </div>
+                                    </a>
+                                    </div>*@
+
+
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="nav-header-text-positioning">
+                            <MudText Typo="Typo.h6" Style="font-size: 26px">Store</MudText>
+                        </div>
+                        <div>
+                            <div class="col-12">
+                                <div class="row">
+
+                                    <div class="col-12 col-sm-6 col-md-4 col-lg-4 mb-4 d-flex">
+                                        <a class="nav-anchor-store anchor-home card border-left border-right border-bottom w-100"
+                                           @onclick='() => ExternalLaunchAndTrackAsync("Office 365", "https://www.office.com/?auth=2&home=1")'>
+                                            <div class="card-header-home pb-1">
+                                                <i class="icon nav-icon-store">
+                                                    <MudIcon Icon="@Icons.Custom.Brands.Microsoft" Size="Size.Large" />
+                                                </i>
+                                                <MudText Class="nav-button-text" Typo="Typo.h6">Office 365</MudText>
+                                            </div>
+                                        </a>
+                                    </div>
+
+                                    <div class="col-12 col-sm-6 col-md-4 col-lg-4 mb-4 d-flex">
+                                        <a class="nav-anchor-store anchor-home card border-left border-right border-bottom w-100"
+                                           @onclick='() => InternalLaunchAndTrackAsync("Opening Times", "Opening-times/Home")'>
+                                            <div class="card-header-home pb-1">
+                                                <i class="icon nav-icon-store">
+                                                    <MudIcon Icon="@Icons.Material.Filled.Timelapse" Size="Size.Large" />
+                                                </i>
+                                                <MudText Class="nav-button-text" Typo="Typo.h6">Opening Times</MudText>
+                                            </div>
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="nav-header-text-positioning">
+                            <MudText Typo="Typo.h6" Style="font-size: 26px">Stock</MudText>
+                        </div>
+                        <div>
+                            <div class="col-12">
+                                <div class="row">
+                                    <div class="col-12 col-sm-6 col-md-4 col-lg-4 mb-4 d-flex">
+                                        <a class="nav-anchor-stock anchor-home card border-left border-right border-bottom w-100"
+                                           @onclick='() => InternalLaunchAndTrackAsync("Delivery Checker", "Goods-in/Home")'>
+                                            <div class="card-header-home pb-1">
+                                                <i class="icon nav-icon-stock">
+                                                    <MudIcon Icon="@Icons.Material.Filled.FactCheck" Size="Size.Large" />
+                                                </i>
+                                                <MudText Class="nav-button-text" Typo="Typo.h6">Delivery Checker</MudText>
+                                            </div>
+                                        </a>
+                                    </div>
+
+                                    @* <div class="col-12 col-sm-6 col-md-4 col-lg-4 mb-4 d-flex">
+                                    <a class="nav-anchor-stock anchor-home card border-left border-right border-bottom w-100"
+                                    @onclick='() => InternalLaunchNoTracking("ISM/Returns/Home")'>
+                                    <div class="card-header-home pb-1">
+                                    <i class="icon nav-icon-stock">
+                                    <MudIcon Icon="@Icons.Material.Filled.BugReport" Size="Size.Large" />
+                                    </i>
+                                    <MudText Class="nav-button-text" Typo="Typo.h6">Returns</MudText>
+                                    </div>
+                                    </a>
+                                    </div> *@
+
+                                    @* <div class="col-12 col-sm-6 col-md-4 col-lg-4 mb-4 d-flex">
+                                        <a class="nav-anchor-stock anchor-home card border-left border-right border-bottom w-100"
+                                           @onclick='() => InternalLaunchNoTracking("Stock-adjustments/Home")'>
+                                            <div class="card-header-home pb-1">
+                                                <i class="icon nav-icon-stock">
+                                                    <MudIcon Icon="@Icons.Material.Filled.MoveUp" Size="Size.Large" />
+                                                </i>
+                                                <MudText Class="nav-button-text" Typo="Typo.h6">Stock Adjustments</MudText>
+                                            </div>
+                                        </a>
+                                    </div> *@
+
+                                    <div class="col-12 col-sm-6 col-md-4 col-lg-4 mb-4 d-flex">
+                                        <a class="nav-anchor-stock anchor-home card border-left border-right border-bottom w-100"
+                                           @onclick='() => InternalLaunchNoTracking("ISM/Home")'>
+                                            <div class="card-header-home pb-1">
+                                                <i class="icon nav-icon-stock">
+                                                    <MudIcon Icon="@Icons.Material.Filled.Print" Size="Size.Large" />
+                                                </i>
+                                                <MudText Class="nav-button-text" Typo="Typo.h6">ISM</MudText>
+                                            </div>
+                                        </a>
+                                    </div>
+
+                                    <div class="col-12 col-sm-6 col-md-4 col-lg-4 mb-4 d-flex">
+                                        <a class="nav-anchor-stock anchor-home card border-left border-right border-bottom w-100"
+                                           @onclick='() => InternalLaunchAndTrackAsync("Stock Enquiry", "Stock-enquiry/Home")'>
+                                            <div class="card-header-home pb-1">
+                                                <i class="icon nav-icon-stock">
+                                                    <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Large" />
+                                                </i>
+                                                <MudText Class="nav-button-text" Typo="Typo.h6">Stock Enquiry</MudText>
+                                            </div>
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="nav-header-text-positioning">
+                            <MudText Typo="Typo.h6" Style="font-size: 26px">Manager</MudText>
+                        </div>
+                        <div>
+                            <div class="col-12">
+                                <div class="row">
+                                    <div class="col-12 col-sm-6 col-md-4 col-lg-4 mb-4 d-flex">
+                                        <a class="nav-anchor-manager anchor-home card border-left border-right border-bottom w-100"
+                                           @onclick='() => ExternalLaunchAndTrackAsync("Legal Right to Work UK", "https://www.gov.uk/legal-right-work-uk")'>
+                                            <div class="card-header-home pb-1">
+                                                <i class="icon nav-icon-manager">
+                                                    <MudIcon Icon="@Icons.Material.Filled.AddModerator" Size="Size.Large" />
+                                                </i>
+                                                <MudText Class="nav-button-text" Typo="Typo.h6">Legal Right to Work UK</MudText>
+                                            </div>
+                                        </a>
+                                    </div>
+
+                                    <div class="col-12 col-sm-6 col-md-4 col-lg-4 mb-4 d-flex">
+                                        <a class="nav-anchor-manager anchor-home card border-left border-right border-bottom w-100"
+                                           @onclick='() => ExternalLaunchAndTrackAsync("View Right to Work UK", "https://www.gov.uk/view-right-to-work")'>
+                                            <div class="card-header-home pb-1">
+                                                <i class="icon nav-icon-manager">
+                                                    <MudIcon Icon="@Icons.Material.Filled.PersonSearch" Size="Size.Large" />
+                                                </i>
+                                                <MudText Class="nav-button-text" Typo="Typo.h6">View Right to Work UK</MudText>
+                                            </div>
+                                        </a>
+                                    </div>
+
+                                    <div class="col-12 col-sm-6 col-md-4 col-lg-4 mb-4 d-flex">
+                                        <a class="nav-anchor-manager anchor-home card border-left border-right border-bottom w-100"
+                                           @onclick='() => ExternalLaunchAndTrackAsync("HMRC Starter Checklist", "https://public-online.hmrc.gov.uk/lc/content/xfaforms/profiles/forms.html?contentRoot=repository:///Applications/PersonalTax_A/1.0/SC2&template=SC2.xdp")'>
+                                            <div class="card-header-home pb-1">
+                                                <i class="icon nav-icon-manager">
+                                                    <MudIcon Icon="@Icons.Material.Filled.PersonAdd" Size="Size.Large" />
+                                                </i>
+                                                <MudText Class="nav-button-text" Typo="Typo.h6">HMRC Starter Checklist</MudText>
+                                            </div>
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </MudNavMenu>
+        </div>
+    </MudDrawer>
+</MudLayout>
+
+@if (OpenNavDrawer)
+{
+    <div class="nav-open-container">
+        <div class="nav-open-container-child animate-nav-open-slide-in-first nav-show-close-indicator" style="margin: 0; padding: 10px;">
+            <MudIcon Icon="@Icons.Material.Filled.Clear" Size="Size.Large" Style="color: white" />
+        </div>
+
+        <a @onclick="ScrollUp" class="nav-open-container-child animate-nav-open-slide-in-second button-placement-up" style="margin: 0; padding: 10px;">
+            <MudIcon Icon="@Icons.Material.Filled.ArrowCircleUp" Size="Size.Large" Style="color: white" />
+        </a>
+
+        <a @onclick="ScrollDown" class="nav-open-container-child animate-nav-open-slide-in-third button-placement-down" style="margin: 0; padding: 10px;">
+            <MudIcon Icon="@Icons.Material.Filled.ArrowCircleDown" Size="Size.Large" Style="color: white" />
+        </a>
+    </div>
+}
+
+
+@code {
+    private string LogoImg = "images/SiteLogo2.jpg";
+    private string ConiferousTreeImg = "images/coniferous_tree.png";
+
+    bool OpenNavDrawer = false;
+
+    [Inject]
+    public IJSRuntime? JS { get; set; }
+
+    [Inject]
+    private NavigationManager _navigationManager { get; set; } = default!;
+
+    [Inject]
+    private ISnackbar? _snackbar { get; set; }
+
+    [Inject]
+    private RetailDeliveryLoginState _retailDeliveryLoginState { get; set; } = default!;
+
+    [Inject]
+    private UserInfoStateService UserInfoService { get; set; } = default!;
+
+    [Inject]
+    private IBranchTableIntranet BranchTableIntranetService { get; set; } = default!;
+
+    [Inject]
+    private DocumentationState _documentationState { get; set; } = default!;
+
+    [Inject]
+    private IIntranetSqlDataAccessClient? _intranetSqlDataAccessClient { get; set; }
+
+    [CascadingParameter(Name = "UserInfo")]
+    private string? UserInfo { get; set; }
+
+    [CascadingParameter(Name = "UserIp")]
+    private string? UserIp { get; set; }
+
+    private string? NavBarStockEnquiryPlaceholder { get; set; } = "Search Stock";
+
+    private StockSearchModelLooseDto StockQuerySearchModelLoose = new();
+
+    private string[] CurrentUrlSegments { get; set; } = default!;
+
+    private bool IsDisabled { get; set; } = false;
+    private bool IsLoading { get; set; } = true;
+
+    private string drawerWidth = "100vw";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (UserInfoService.IsBranch)
+        {
+            // Intranet Branch Table Info
+            UserInfoService.IsUsingBusinessCentral = await BranchTableIntranetService.GetIsBranchBusinessCentral(UserInfoService.BranchCode);
+        }
+
+        IsLoading = false;
+
+        _retailDeliveryLoginState.OnRetailDeliveryLogin += StateHasChanged;
+        _documentationState.OnDocumentationUrlChanged += StateHasChanged;
+    }
+
+    //protected override async Task OnAfterRenderAsync(bool firstRender)
+    //{
+    //    //test page instant
+    //    await Task.Delay(1);
+    //    LaunchNewDirect();
+    //}
+
+    private void InternalLaunchAndTrackAsync(string buttonClicked, string url)
+    {
+        _ = Task.Run(async () =>
+        {
+            await InsertToHistoricalAsync(buttonClicked);
+        });
+
+        _navigationManager.NavigateTo(url);
+        OpenNavDrawer = false;
+    }
+
+    private void InternalLaunchNoTracking(string url)
+    {
+        _navigationManager.NavigateTo(url);
+        OpenNavDrawer = false;
+    }
+
+    private async Task ExternalLaunchAndTrackAsync(string buttonClicked, string url)
+    {
+        _ = Task.Run(async () =>
+        {
+            await InsertToHistoricalAsync(buttonClicked);
+        });
+
+        if (JS is not null)
+        {
+            await JS.InvokeVoidAsync("openUrl", url);
+        }
+    }
+
+    private async Task ExternalLaunchNoTrackingAsync(string url)
+    {
+        if (JS is not null)
+        {
+            await JS.InvokeVoidAsync("openUrl", url);
+        }
+    }
+
+    private async Task InsertToHistoricalAsync(string buttonClicked)
+    {
+        try
+        {
+            _ = _intranetSqlDataAccessClient is not null ? await _intranetSqlDataAccessClient.TrackUserInteractionAsync(buttonClicked, GetCreatedBy(), CancellationToken.None) : false;
+        }
+        catch (Exception)
+        {
+            // logging button click has failed, who cares
+        }
+    }
+
+    private void LaunchDocumentation()
+    {
+        var url = _documentationState.GetDocumentationUrl();
+
+        if (!string.IsNullOrEmpty(url))
+        {
+            _navigationManager.NavigateTo(url);
+        }
+        else
+        {
+            _snackbar?.Add("There is no documentation for this page yet - Sorry!", Severity.Info);
+        }
+    }
+
+    private string GetCreatedBy()
+    {
+        var buttonTrackerUserInfo = (!string.IsNullOrEmpty(UserInfoService.BranchName) ? UserInfoService.BranchName + " " + (!string.IsNullOrEmpty(UserIp) ? UserIp : "") : !string.IsNullOrEmpty(UserInfoService.UserName) ? UserInfoService.UserName : "");
+        return buttonTrackerUserInfo.Trim().Length < 2 ? "unknown" : buttonTrackerUserInfo;
+    }
+
+    private void ToggleNavDrawer()
+    {
+        ShouldDisableStockEnquiry();
+
+        OpenNavDrawer = !OpenNavDrawer;
+        StateHasChanged();
+    }
+
+    private void ShouldDisableStockEnquiry()
+    {
+        string currentUrl = _navigationManager.Uri;
+
+        if (!string.IsNullOrEmpty(currentUrl))
+        {
+            CurrentUrlSegments = currentUrl.Split('/');
+
+            // should disable SE search bar
+            if (CurrentUrlSegments.Contains("Stock-enquiry"))
+            {
+                IsDisabled = true;
+                NavBarStockEnquiryPlaceholder = "Collapse this menu to use Stock Enquiry";
+            }
+            else
+            {
+                IsDisabled = false;
+                NavBarStockEnquiryPlaceholder = "Search Stock";
+            }
+
+            if (CurrentUrlSegments.Contains("Direct") || CurrentUrlSegments.Contains("Goods-in"))
+            {
+                drawerWidth = "calc(100vw - 25px)";
+            }
+            else
+            {
+                drawerWidth = "100vw";
+            }
+        }
+    }
+
+    private void SearchStockWithModelLoose()
+    {
+        string modelJson = JsonSerializer.Serialize(StockQuerySearchModelLoose);
+
+        string encodedModelJson = Uri.EscapeDataString(modelJson);
+        string url = $"./Stock-enquiry/Home?model={encodedModelJson}";
+        _navigationManager.NavigateTo(url);
+        OpenNavDrawer = false;
+        if (!string.IsNullOrEmpty(StockQuerySearchModelLoose.StockSearchQuery))
+        {
+            StockQuerySearchModelLoose = new();
+        }
+    }
+
+    private async Task ScrollUp()
+    {
+        await ScrollMenu("up");
+    }
+
+    private async Task ScrollDown()
+    {
+        await ScrollMenu("down");
+    }
+
+    private async Task ScrollMenu(string direction)
+    {
+        if (JS is not null)
+        {
+            await JS.InvokeVoidAsync("scrollMenu", direction);
+        }
+    }
+
+    public void Dispose()
+    {
+        _retailDeliveryLoginState.OnRetailDeliveryLogin -= StateHasChanged;
+        _documentationState.OnDocumentationUrlChanged -= StateHasChanged;
+    }
+}

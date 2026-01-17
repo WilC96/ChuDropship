@@ -1,0 +1,112 @@
+﻿.mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters {
+    height: 80px;
+}
+
+    .mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters .mud-table-pagination-display {
+        padding-left: 15px;
+        padding-right: 15px;
+    }
+
+        .mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters .mud-table-pagination-display .mud-table-pagination-caption .mud-table-pagination-information {
+            font-size: 18px;
+        }
+
+        .mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters .mud-table-pagination-display .mud-select .mud-input-control .mud-input .mud-input-slot {
+            font-size: 18px;
+        }
+
+.mud-select .mud-table-pagination-select {
+    min-width: 65px !important;
+}
+
+.mud-input-control-input-container .mud-input.mud-input-text {
+    display: flex !important;
+    justify-content: center !important;
+    align-items: center !important;
+}
+
+.mud-input.mud-input-text .mud-input-slot.mud-input-root {
+    text-align: center !important;
+}
+
+.mud-popover .mud-list.mud-list-padding .mud-list-item.mud-list-item-dense {
+    padding-top: 12px;
+    padding-bottom: 12px;
+}
+
+.mud-popover .mud-list.mud-list-padding .mud-list-item .mud-list-item-text .mud-typography {
+    font-size: 18px;
+    text-align: center;
+}
+
+.mud-table-pagination-caption {
+    padding-left: 20px;
+    padding-right: 20px;
+}
+
+    .mud-table-pagination-caption .mud-table-page-number-information {
+        font-size: 18px !important;
+    }
+
+.mud-toolbar .mud-table-pagination-actions {
+    padding-right: 10px;
+}
+
+.mud-toolbar {
+    height: 58px;
+}
+
+.mud-table-pagination-actions .mud-button-root.mud-icon-button .mud-icon-button-label .mud-icon-size-medium {
+    font-size: 2rem !important;
+}
+
+.mud-input-control-helper-container {
+    margin-top: 0;
+}
+
+.mud-table-toolbar {
+    overflow: hidden;
+    text-overflow: ellipsis !important;
+}
+
+#mud-table-toolbar-headers {
+    overflow: hidden;
+    text-overflow: ellipsis !important;
+    white-space: nowrap;
+    padding-right: 0;
+}
+
+.mud-table-dense * .mud-table-row .mud-table-cell {
+    padding-left: 6px;
+    padding-right: 6px;
+}
+
+.mud-button-group-root {
+    border-radius: 0;
+}
+
+.mud-button-group-text.mud-button-group-override-styles.mud-button-group-horizontal:not(.mud-button-group-rtl) .mud-button-root:not(:first-child), .mud-button-group-text.mud-button-group-override-styles.mud-button-group-horizontal:not(.mud-button-group-rtl) > :not(:first-child) .mud-button-root {
+    border-left: 0;
+}
+
+.mud-input-control > .mud-input-control-input-container > div.mud-input.mud-input-text {
+    margin-top: 0;
+}
+
+.mud-input-control.mud-input-control-margin-dense.mud-input-outlined-with-label {
+    margin-top: 3px;
+}
+
+.table-nav-buttons {
+    animation: table-nav-appear 0.6s forwards;
+}
+
+@keyframes table-nav-appear {
+    0% {
+        opacity: 0;
+    }
+
+    100% {
+        opacity: 1;
+    }
+}

@@ -1,0 +1,128 @@
+@using System.Reflection;
+@using Shared.Model.BigCommerce.OpeningTimes;
+@using Shared.Model.DTOs.OpeningTimes;
+@using global::Shared.Model.BigCommerce;
+@using global::Shared.Model.DTOs;
+
+<MudExpansionPanels Dense="true" Square="true" Style="margin-top: 10px">
+    <OpeningTimesDay DayOfWeek="Monday"
+                     DailyOpening="CurrentLocation!.OperatingHours.Monday"
+                     HoursCallback="@((dto)=> HandleHoursCallbackAsync(dto))"
+                     MinutesCallback="@((dto)=> HandleMinutesCallbackAsync(dto))"
+                     OpenClosedCallback="@((dto)=> HandleOpenClosedCallbackAsync(dto))"></OpeningTimesDay>
+    <OpeningTimesDay DayOfWeek="Tuesday"
+                     DailyOpening="CurrentLocation!.OperatingHours.Tuesday"
+                     HoursCallback="@((dto)=> HandleHoursCallbackAsync(dto))"
+                     MinutesCallback="@((dto)=> HandleMinutesCallbackAsync(dto))"
+                     OpenClosedCallback="@((dto)=> HandleOpenClosedCallbackAsync(dto))"></OpeningTimesDay>
+    <OpeningTimesDay DayOfWeek="Wednesday"
+                     DailyOpening="CurrentLocation!.OperatingHours.Wednesday"
+                     HoursCallback="@((dto)=> HandleHoursCallbackAsync(dto))"
+                     MinutesCallback="@((dto)=> HandleMinutesCallbackAsync(dto))"
+                     OpenClosedCallback="@((dto)=> HandleOpenClosedCallbackAsync(dto))"></OpeningTimesDay>
+    <OpeningTimesDay DayOfWeek="Thursday"
+                     DailyOpening="CurrentLocation!.OperatingHours.Thursday"
+                     HoursCallback="@((dto)=> HandleHoursCallbackAsync(dto))"
+                     MinutesCallback="@((dto)=> HandleMinutesCallbackAsync(dto))"
+                     OpenClosedCallback="@((dto)=> HandleOpenClosedCallbackAsync(dto))"></OpeningTimesDay>
+    <OpeningTimesDay DayOfWeek="Friday"
+                     DailyOpening="CurrentLocation!.OperatingHours.Friday"
+                     HoursCallback="@((dto)=> HandleHoursCallbackAsync(dto))"
+                     MinutesCallback="@((dto)=> HandleMinutesCallbackAsync(dto))"
+                     OpenClosedCallback="@((dto)=> HandleOpenClosedCallbackAsync(dto))"></OpeningTimesDay>
+    <OpeningTimesDay DayOfWeek="Saturday"
+                     DailyOpening="CurrentLocation!.OperatingHours.Saturday"
+                     HoursCallback="@((dto)=> HandleHoursCallbackAsync(dto))"
+                     MinutesCallback="@((dto)=> HandleMinutesCallbackAsync(dto))"
+                     OpenClosedCallback="@((dto)=> HandleOpenClosedCallbackAsync(dto))"></OpeningTimesDay>
+    <OpeningTimesDay DayOfWeek="Sunday"
+                     DailyOpening="CurrentLocation!.OperatingHours.Sunday"
+                     HoursCallback="@((dto)=> HandleHoursCallbackAsync(dto))"
+                     MinutesCallback="@((dto)=> HandleMinutesCallbackAsync(dto))"
+                     OpenClosedCallback="@((dto)=> HandleOpenClosedCallbackAsync(dto))"></OpeningTimesDay>
+</MudExpansionPanels>
+
+@code {
+    [CascadingParameter]
+    public Location? CurrentLocation { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback ChangesMadeCallback { get; set; }
+
+    private async Task HandleHoursCallbackAsync(HoursCallbackDto dto)
+    {
+        DailyOpening operatingHoursForDay = (DailyOpening)GetPropertyValue(CurrentLocation, $"OperatingHours.{dto.DayOfWeek}")!;
+
+        if (dto.IsOpening)
+        {
+            operatingHoursForDay.Opening = dto.Hours + operatingHoursForDay.Opening!.Substring(2);
+        }
+        else
+        {
+            operatingHoursForDay.Closing = dto.Hours + operatingHoursForDay.Closing!.Substring(2);
+        }
+
+        Type operatingHoursType = typeof(OperatingHours);
+        PropertyInfo propInfo = operatingHoursType.GetProperty(dto.DayOfWeek)!;
+        propInfo.SetValue(CurrentLocation!.OperatingHours, operatingHoursForDay);
+
+        await ChangesMadeCallback.InvokeAsync();
+    }
+
+    private async Task HandleMinutesCallbackAsync(MinutesCallbackDto dto)
+    {
+        DailyOpening operatingHoursForDay = (DailyOpening)GetPropertyValue(CurrentLocation, $"OperatingHours.{dto.DayOfWeek}")!;
+
+        if (dto.IsOpening)
+        {
+            var currentOpeningTime = operatingHoursForDay.Opening;
+            operatingHoursForDay.Opening = currentOpeningTime!.Substring(0, currentOpeningTime.Length - 2) + dto.Minutes;
+        }
+        else
+        {
+            var currentClosingTime = operatingHoursForDay.Closing;
+            operatingHoursForDay.Closing = currentClosingTime!.Substring(0, currentClosingTime.Length - 2) + dto.Minutes;
+        }
+
+        Type operatingHoursType = typeof(OperatingHours);
+        PropertyInfo propInfo = operatingHoursType.GetProperty(dto.DayOfWeek)!;
+        propInfo.SetValue(CurrentLocation!.OperatingHours, operatingHoursForDay);
+
+        await ChangesMadeCallback.InvokeAsync();
+    }
+
+    private async Task HandleOpenClosedCallbackAsync(OpenClosedCallbackDto dto)
+    {
+        DailyOpening operatingHoursForDay = (DailyOpening)GetPropertyValue(CurrentLocation, $"OperatingHours.{dto.DayOfWeek}")!;
+        operatingHoursForDay.Open = !dto.IsClosed;
+
+        Type operatingHoursType = typeof(OperatingHours);
+        PropertyInfo propInfo = operatingHoursType.GetProperty(dto.DayOfWeek)!;
+        propInfo.SetValue(CurrentLocation!.OperatingHours, operatingHoursForDay);
+
+        await ChangesMadeCallback.InvokeAsync();
+    }
+
+    private static object? GetPropertyValue(object? src, string path)
+    {
+        if (src is null)
+        {
+            throw new ArgumentException("Value cannot be null.", "src");
+        }
+        if (string.IsNullOrEmpty(path))
+        {
+            throw new ArgumentException("Value cannot be null.", "path");
+        }
+
+        if (path.Contains("."))// Handle nesting for complex type
+        {
+            var temp = path.Split(new char[] { '.' }, 2);
+            return GetPropertyValue(GetPropertyValue(src, temp[0]), temp[1]);
+        }
+        else
+        {
+            var prop = src.GetType().GetProperty(path);
+            return prop is not null ? prop.GetValue(src) : null;
+        }
+    }
+}

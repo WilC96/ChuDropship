@@ -1,0 +1,164 @@
+@page "/Goods-in/Boundary"
+
+@using ChuDropship.GoodsIn.BL;
+@using ChuDropship.GoodsIn.Entities;
+@using ChuDropship.GoodsIn.Entities.Deliveries;
+@using ChuDropship.GoodsIn.UX.Components
+@using System.Security.Claims;
+@using ChuDropship.GoodsIn.UX.Components.Deliveries
+@using ChuDropship.GoodsIn.UX.Components.Deliveries.DespatchLines
+@using ChuDropship.Pages.GoodsIn.BoundaryGoodsInComponents
+@using ChuDropship.Pages.GoodsIn.BoundaryGoodsInComponents.Nav
+@using global::Shared.Model.DTOs.GoodsIn;
+@using global::Shared.StateContainers.Documentation;
+
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject ISnackbar Snackbar
+
+@inherits BaseCompClass
+
+<head>
+    <link href="css/components/goodsIn.Edit.css" rel="stylesheet" />
+</head>
+
+<PageTitle>Boundary Goods In</PageTitle>
+
+<div class="page">
+    <main>
+        @if (ShowWrongBrowserMessage)
+        {
+            <p>You're using the wrong internet browser. Please use Microsoft Edge.</p>
+
+            <p>
+                <img src="@EdgeIcon" width="500" height="61" />
+            </p>
+
+        }
+        else
+        {
+            <div class="row">
+                <div class="col-auto">
+                    <MudText Typo="Typo.h4" Style="white-space:nowrap;padding-bottom:5px">
+                        Boundary Goods In
+                    </MudText>
+                </div>
+                <div class="col-auto">
+                    <div class="row">
+                        <div class="col-auto">
+                            <div class="breadcrumb">
+                                <GoodsInHomeBoundaryBreadcrumbs></GoodsInHomeBoundaryBreadcrumbs>
+                            </div>
+                        </div>
+                        <div class="delivery-back col-auto" style="padding-top:10px">
+                            <a href="Goods-in/Home" style="padding: 0; border: none; background: none; cursor: pointer;">
+                                <MudIcon Icon="@Icons.Material.Filled.ArrowBack" Style="color: black" />
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div style="padding-top:13px">
+                @if (IsLoading)
+                {
+                    <div>
+                        <MudProgressLinear Color="Color.Dark" Indeterminate="true" Class="my-7" />
+                    </div>
+                }
+                else
+                {
+                    <div class="row">
+                        <div class="d-flex flex-row mb-2">
+                            <div class="col-2">
+                            </div>
+                            <div class="col-md-auto flex-grow-1">
+                                <EditForm Model="@DespatchRefModel" OnValidSubmit="ViewDespatch">
+                                    <div class="d-flex flex-row">
+
+                                        <div class="col-md-auto flex-grow-1 mr-4">
+
+                                            <div style="position: relative;">
+                                                <MudTextField @bind-Value="DespatchRefModel.DespatchRef"
+                                                              Variant="Variant.Outlined"
+                                                              Placeholder="Search by Despatch Ref" />
+                                                @if (IsErrorState)
+                                                {
+                                                    <div style="position: absolute; bottom: -23px; left: 0; padding-left: 5px; white-space: nowrap;">
+                                                        <MudText Color="Color.Error" Typo="Typo.caption">Despatch reference is required i.e. PWS00001124</MudText>
+                                                    </div>
+                                                }
+                                            </div>
+                                        </div>
+
+                                        <div class="col-md-auto">
+                                            <MudButton Class="rounded-0"
+                                                       Style="height: 56px; min-width:125px; width: 100%;"
+                                                       ButtonType="ButtonType.Submit"
+                                                       Size="Size.Large"
+                                                       Variant="Variant.Filled"
+                                                       StartIcon="@Icons.Material.Filled.FileDownload"
+                                                       Color="Color.Dark">Load</MudButton>
+                                        </div>
+                                    </div>
+                                </EditForm>
+                            </div>
+                            <div class="col-2">
+                            </div>
+                        </div>
+                    </div>
+                }
+
+                <DespatchListBoundary />
+            </div>
+        }
+    </main>
+    <BlazoredToasts />
+</div>
+
+
+@code {
+    private string EdgeIcon = "images/UseEdgeImage.jpg";
+    public string BrowserAgent { get; set; } = "looking..";
+    public Boolean ShowWrongBrowserMessage { get; set; }
+
+    [Inject]
+    public IHttpContextAccessor _httpContextAccessor { get; set; } = default!;
+
+    [Inject]
+    public NavigationManager _navigationManager { get; set; } = default!;
+
+    [Inject]
+    public IBranches _branchService { get; set; } = default!;
+
+    public DespatchRefModelDto DespatchRefModel { get; set; } = new();
+    private bool IsErrorState { get; set; }
+
+    private bool IsLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        BrowserAgent = _httpContextAccessor.HttpContext?.Request.Headers.UserAgent.ToString() ?? "null";
+
+        if (!BrowserAgent.Contains("Chrome/"))
+        {
+            ShowWrongBrowserMessage = true;
+        }
+
+        IsLoading = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    protected void ViewDespatch()
+    {
+        if (!string.IsNullOrWhiteSpace(DespatchRefModel.DespatchRef))
+        {
+            IsErrorState = false;
+            _navigationManager.NavigateTo("Goods-in/Boundary/Despatch?DespatchRef=" + DespatchRefModel.DespatchRef);
+        }
+        else
+        {
+            IsErrorState = true;
+            Snackbar.Add("The despatch reference must a be a 8 digits consisting of 'DS' followed by 6 numerical characters.", Severity.Error);
+        }
+    }
+}

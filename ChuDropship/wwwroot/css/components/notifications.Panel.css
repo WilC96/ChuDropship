@@ -1,0 +1,172 @@
+﻿.notification-list-item-success {
+    will-change: transform, opacity, box-shadow;
+    border: 1px solid #0000001e;
+    border-top: 2px solid rgb(var(--bs-success-rgb));
+    transition: transform 0.3s, opacity 0.3s, box-shadow 0.3s;
+}
+
+.notification-icon-success {
+    color: rgb(var(--bs-success-rgb));
+}
+
+.notification-list-item-info {
+    will-change: transform, opacity, box-shadow;
+    border: 1px solid #0000001e;
+    border-top: 2px solid rgb(var(--bs-info-rgb));
+    transition: transform 0.3s, opacity 0.3s, box-shadow 0.3s;
+}
+
+.notification-icon-info {
+    color: rgb(var(--bs-info-rgb));
+}
+
+.notification-list-item-warning {
+    will-change: transform, opacity, box-shadow;
+    border: 1px solid #0000001e;
+    border-top: 2px solid rgb(var(--bs-warning-rgb));
+    transition: transform 0.3s, opacity 0.3s, box-shadow 0.3s;
+}
+
+.notification-icon-warning {
+    color: rgb(var(--bs-warning-rgb));
+}
+
+.notification-list-item-danger {
+    will-change: transform, opacity, box-shadow;
+    border: 1px solid #0000001e;
+    border-top: 2px solid rgb(var(--bs-danger-rgb));
+    transition: transform 0.3s, opacity 0.3s, box-shadow 0.3s;
+}
+
+.notification-icon-danger {
+    color: rgb(var(--bs-danger-rgb));
+}
+
+.notification-list-item {
+    background-color: white;
+}
+
+.notification-list .notification-list-item:hover {
+    color: inherit;
+    text-decoration: none;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    cursor: pointer;
+}
+
+.notification-list-item:active {
+    transform: scale(0.92);
+    opacity: 0.4;
+}
+
+.notification-list-container {
+    max-width: 100%;
+    max-height: calc(100vh - 380px);
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+/*.store-header {
+    background-color: #f5f5f5;
+    border-radius: 5px;
+    padding: 8px 15px;
+    color: #555;
+    font-weight: bold;
+    text-align: center;
+    transition: background-color 0.3s ease;
+}*/
+
+
+.refresh-button {
+}
+
+    .refresh-button .mud-button-label .mud-button-icon-start {
+        padding-bottom: 2px;
+    }
+
+.mud-icon-root.mud-svg-icon {
+    transition: transform 0.3s ease;
+}
+
+.refresh-button:hover .mud-icon-root.mud-svg-icon {
+    transform: rotate(90deg);
+}
+
+
+@keyframes storeTitleAnimation {
+    0% {
+        background-position: 0% 50%;
+    }
+
+    100% {
+        background-position: 100% 50%;
+    }
+}
+
+.store-header {
+    display: inline-block;
+    padding: 8px 15px;
+    border-radius: 5px;
+    text-align: center;
+    background: linear-gradient(-45deg, #f5f5f5, #e0e0e0, #f5f5f5);
+    background-size: 400% 400%;
+    animation: storeTitleAnimation 4s linear infinite alternate-reverse;
+    color: #555;
+    transition: color 0.2s ease;
+}
+
+    .store-header:hover {
+        color: #222;
+    }
+
+
+.loading-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    opacity: 1;
+    transition: opacity 0.5s;
+}
+
+    .loading-text {
+        font-size: 18px;
+        margin-bottom: 10px;
+        animation: fadeInOut 2s infinite;
+    }
+
+    .loading-spinner {
+        border: 4px solid rgba(0, 0, 0, 0.1);
+        border-top: 4px solid #3498db;
+        border-radius: 50%;
+        width: 40px;
+        height: 40px;
+        animation: spin 1s linear infinite, showText 2s 1s forwards;
+    }
+
+    @keyframes fadeInOut {
+        0%, 100% {
+            opacity: 0.4;
+        }
+        50% {
+            opacity: 1;
+        }
+    }
+
+    @keyframes spin {
+        0% {
+            transform: rotate(0deg);
+        }
+        100% {
+            transform: rotate(360deg);
+        }
+    }
+
+    @keyframes showText {
+        from {
+            content: "Loading Notifications";
+        }
+        to {
+            content: "Almost there!";
+        }
+    }

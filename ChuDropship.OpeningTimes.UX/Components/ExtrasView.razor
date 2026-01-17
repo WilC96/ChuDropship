@@ -1,0 +1,255 @@
+@using ChuDropship.OpeningTimes.BL.Services.Clients.Requestors;
+@using System.Diagnostics;
+@using Shared.Model.BigCommerce.OpeningTimes;
+
+
+@inject ISnackbar Snackbar
+@inject IDialogService _dialogService
+@inject ILocationClient _locationClient
+
+<div style="min-width:400px">
+    <MudDialog>
+        <TitleContent>
+
+            <MudText Typo="Typo.h6">
+                Extras for @location.Label
+            </MudText>
+
+        </TitleContent>
+        <DialogContent>
+
+            @if (!IsLoading)
+            {
+                <div>
+                    <MudTextField Value="@HasWheelchairAccess" Label="Wheelchair Access" ReadOnly="true" />
+                </div>
+
+                <div style="display: flex;justify-content: flex-start">
+                    <MudCheckBox @bind-Checked="SelectedIsClosedCheckBox"
+                                 T="bool"
+                                 Label="@WheelchairAccessOption"
+                                 LabelPosition="LabelPosition.Start"
+                                 Color="Color.Dark"
+                                 Disabled="@IsProcessing"
+                                 Size="Size.Small"></MudCheckBox>
+
+                    <div style="height:44px">
+                        @if (IsProcessing)
+                        {
+                            <div style="padding-top:10px">
+                                <MudProgressCircular Color="Color.Primary" Size="Size.Small" Indeterminate="true" />
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div style="visibility: hidden">
+                    <MudTextField Value="@HasWheelchairAccess" Label="Wheelchair Access" ReadOnly="true" />
+                </div>
+
+                <div style="display: flex;justify-content: flex-start;visibility: hidden">
+                    <MudCheckBox @bind-Checked="SelectedIsClosedCheckBox"
+                                 T="bool"
+                                 Label="@WheelchairAccessOption"
+                                 LabelPosition="LabelPosition.Start"
+                                 Color="Color.Dark"
+                                 Disabled="@IsProcessing"
+                                 Size="Size.Small"></MudCheckBox>
+
+                    <div style="height:44px">
+                        @if (IsProcessing)
+                        {
+                            <div style="padding-top:10px">
+                                <MudProgressCircular Color="Color.Primary" Size="Size.Small" Indeterminate="true" />
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </DialogContent>
+        <DialogActions>
+            <MudButton Class="chu-ot-button rounded-0" Style="max-width:60px" Color="Color.Dark"
+                       OnClick="Ok">Ok</MudButton>
+        </DialogActions>
+    </MudDialog>
+</div>
+
+@code {
+    [CascadingParameter]
+    MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public CancellationToken ct { get; set; } = default!;
+
+    [Parameter]
+    public string storeHash { get; set; } = default!;
+
+    [Parameter]
+    public Location location { get; set; } = default!;
+
+    private List<LocationMetafields>? MetaFieldsForLocation = default!;
+
+    private bool IsLoading = default!;
+    private bool IsProcessing = default!;
+    private bool WheelchairSet = default!;
+
+    private readonly Stopwatch _stopwatch = new Stopwatch();
+    private const int spamInterval = 5000;
+
+    private string HasWheelchairAccess = "No";
+    private string WheelchairAccessOption = "Set Wheelchair Access True";
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        IsLoading = true;
+        MetaFieldsForLocation = await _locationClient.GetLocationMetafieldsAsync((int)location.Id!, CancellationToken.None);
+
+        if (MetaFieldsForLocation is not null && MetaFieldsForLocation.Any())
+        {
+            if (!string.IsNullOrEmpty(MetaFieldsForLocation.FirstOrDefault()!.Key) && MetaFieldsForLocation.FirstOrDefault()!.Key!.Equals("wheelchair_access"))
+            {
+                HasWheelchairAccess = "Yes";
+                WheelchairSet = true;
+                WheelchairAccessOption = "Set Wheelchair Access False";
+            }
+        }
+
+        MetaFieldsForLocation = MetaFieldsForLocation ?? new List<LocationMetafields>();
+
+        _selectedIsClosedCheckBox = WheelchairSet;
+
+        IsLoading = false;
+
+        StateHasChanged();
+    }
+
+    private async Task OnCheckBoxChangeAsync(bool selectedValue)
+    {
+        if (_stopwatch.IsRunning && _stopwatch.ElapsedMilliseconds < spamInterval)
+        {
+            _selectedIsClosedCheckBox = !selectedValue;
+
+            Snackbar.Add($"Value recently changed - Please try again later", Severity.Warning);
+
+            IsProcessing = false;
+
+            StateHasChanged();
+
+            return;
+        }
+        _stopwatch.Reset();
+        _stopwatch.Start();
+
+        if (location.Id is not null && selectedValue && !MetaFieldsForLocation!.Any())
+        {
+            var locationIdForPostBody = (int)location.Id;
+
+            var postBody = new LocationMetafields()
+                {
+                    Key = "wheelchair_access",
+                    Value = "true",
+                    Namespace = "locations",
+                    PermissionSet = "read_and_sf_access",
+                    ResourceType = "location",
+                    ResourceId = locationIdForPostBody,
+                    Description = "Wheel Chair Access",
+                    DateCreated = DateTime.UtcNow.ToString("yyyy'-'MM'-'dd'T'HH':'mm':'ss'.'fffzzz"),
+                    DateModified = DateTime.UtcNow.ToString("yyyy'-'MM'-'dd'T'HH':'mm':'ss'.'fffzzz")
+                };
+
+            var createResponse = await _locationClient.CreateLocationMetafieldAsync(locationIdForPostBody, postBody, ct);
+
+            if (createResponse is not null && createResponse.Key is not null && createResponse.Key.Equals("wheelchair_access"))
+            {
+                Snackbar.Add($"Wheelchair access enabled for {location.Label}", Severity.Success);
+            }
+            else
+            {
+                _selectedIsClosedCheckBox = !selectedValue;
+
+                Snackbar.Add($"Error - Unable to edit this setting for {location.Label}", Severity.Error);
+            }
+        }
+        else if (location.Id is not null || (MetaFieldsForLocation!.Any() && MetaFieldsForLocation!.First().Id is not null))
+        {
+            var deleteResponse = await _locationClient.DeleteMetafieldsByLocationIdAsync((int)location.Id!, MetaFieldsForLocation!.First().Id ?? default(int), ct);
+
+            if (deleteResponse)
+            {
+                Snackbar.Add($"Wheelchair access disabled for {location.Label}", Severity.Success);
+            }
+            else
+            {
+                _selectedIsClosedCheckBox = !selectedValue;
+
+                Snackbar.Add($"Error - Unable to edit this setting for {location.Label}", Severity.Error);
+            }
+        }
+        else
+        {
+            _selectedIsClosedCheckBox = !selectedValue;
+
+            Snackbar.Add($"Error - Unable to edit this setting for {location.Label}", Severity.Error);
+        }
+
+
+        // reset status
+
+        MetaFieldsForLocation = await _locationClient.GetLocationMetafieldsAsync((int)location.Id!, CancellationToken.None);
+
+        if (MetaFieldsForLocation is not null && MetaFieldsForLocation.Any())
+        {
+            if (!string.IsNullOrEmpty(MetaFieldsForLocation.FirstOrDefault()!.Key) && MetaFieldsForLocation.FirstOrDefault()!.Key!.Equals("wheelchair_access"))
+            {
+                HasWheelchairAccess = "Yes";
+                WheelchairSet = true;
+                WheelchairAccessOption = "Set Wheelchair Access False";
+            }
+        }
+        else
+        {
+            HasWheelchairAccess = "No";
+            WheelchairSet = false;
+            WheelchairAccessOption = "Set Wheelchair Access True";
+        }
+
+        IsProcessing = false;
+        StateHasChanged();
+    }
+
+    // Handle has wheelchair access
+
+    private bool _selectedIsClosedCheckBox;
+    private bool SelectedIsClosedCheckBox
+    {
+        get => _selectedIsClosedCheckBox;
+        set
+        {
+            if (_selectedIsClosedCheckBox != value)
+            {
+                IsProcessing = true;
+
+                StateHasChanged();
+
+                _selectedIsClosedCheckBox = value;
+
+                _ = SetIsClosedAsync(value);
+            }
+        }
+    }
+
+    public async Task SetIsClosedAsync(bool value)
+    {
+        await Task.Yield();
+
+        WheelchairSet = value;
+        WheelchairAccessOption = value ? "Set Wheelchair Access True" : "Set Wheelchair Access False";
+
+        await OnCheckBoxChangeAsync(value);
+    }
+
+    private void Ok() => MudDialog.Close(DialogResult.Ok(true));
+}

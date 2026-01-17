@@ -1,0 +1,486 @@
+@using Microsoft.Extensions.Caching.Memory;
+@using ChuDropship.SqlDataAccess;
+@using global::Shared.Model.DTOs.StoreCodes;
+@using global::Shared.Model.SSMS.Notifications;
+@using global::Shared.Model.StoreCodes
+
+@inject NavigationManager NavigationManager
+
+<head>
+    <link href="css/components/notifications.Panel.css" rel="stylesheet" />
+</head>
+
+@if (IsLoading)
+{
+    @if (!IsBranch)
+    {
+        <div class="loading-container" style="padding-right:42px">
+            <div class="loading-text">@LoadingMessage</div>
+            <div class="loading-spinner"></div>
+        </div>
+    }
+    else
+    {
+        <div class="loading-container">
+            <div class="loading-text">@LoadingMessage</div>
+            <div class="loading-spinner"></div>
+        </div>
+    }
+}
+else if (ErrorLoadingNotifications)
+{
+    <div class="row justify-content-center">
+        <div class="col-auto">
+            <MudText Typo="Typo.h6">Error fetching Notifications. Please try again later or contact support.</MudText>
+        </div>
+    </div>
+}
+else if (NotificationsByCurrentContext is null || !NotificationsByCurrentContext.Any())
+{
+    <div class="row justify-content-center">
+        <div class="col-auto">
+            <MudText Typo="Typo.h6">No notifications to show.</MudText>
+        </div>
+    </div>
+}
+
+// Head Office
+else if (BranchCodeAsInt is not null && (BranchCodeAsInt >= 1 && BranchCodeAsInt <= 17))
+{
+    if (AllNotifications is null)
+    {
+        <div class="row justify-content-center">
+            <div class="col-auto">
+                <MudText Typo="Typo.h6">No notifications to show.</MudText>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="notification-list-container">
+
+            @for (int branchCode = 18; branchCode <= 200; branchCode++)
+            {
+                var storeCode = branchCode;
+
+                var notificationsForHeadOffice = AllNotifications.Where(notifs => notifs.Branch?.Equals(branchCode.ToString()) ?? false).ToList();
+
+                var dangerNotifs = notificationsForHeadOffice.Where(notifs => notifs.Level?.Equals("DANGER", StringComparison.OrdinalIgnoreCase) ?? false).ToList();
+                var warningNotifs = notificationsForHeadOffice.Where(notifs => notifs.Level?.Equals("WARNING", StringComparison.OrdinalIgnoreCase) ?? false).ToList();
+                var infoNotifs = notificationsForHeadOffice.Where(notifs =>
+                !string.Equals(notifs.Level, "WARNING", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(notifs.Level, "DANGER", StringComparison.OrdinalIgnoreCase)
+                ).ToList();
+
+                if (notificationsForHeadOffice.Any())
+                {
+                    string branchName = BranchCodeToNameMap is not null ? (BranchCodeToNameMap.ContainsKey(branchCode.ToString()) ? BranchCodeToNameMap[branchCode.ToString()] : "Unknown Branch") : "Unknown Branch";
+
+                    <div class="d-flex justify-content-center align-items-center">
+                        <div class="store-header">
+                            <MudText Typo="Typo.h6">@branchName (@storeCode)</MudText>
+                        </div>
+                    </div>
+
+                    <div class="notification-list py-3 mb-1">
+                        <div class="row justify-content-center">
+
+                            @if (dangerNotifs.Any())
+                            {
+                                @foreach (var notification in dangerNotifs.Where(n => !string.IsNullOrEmpty(n.Level) && !string.IsNullOrEmpty(n.Name)))
+                                {
+                                    <div class="col-12 col-sm-6 col-md-4 col-lg-3 col-xl-3">
+                                        <a class="notification-list-item @(GetNotificationCssClass(notification.Level)) notification-list-item d-block mb-4"
+                                           @onclick="() => GetOnClickDelegate(notification)">
+                                            <div class="card-header-home pb-1">
+                                                <i class="notification-icon-@notification.Level!.ToLower() icon">
+                                                    <MudIcon Icon="@GetNotificationIcon(notification.Name!)" Size="Size.Large" />
+                                                </i>
+                                                @if (notification.Qty > 0)
+                                                {
+                                                    <MudBadge Color="@GetBadgeColor(notification.Level)" Content="notification.Qty" Bordered="true" />
+                                                }
+                                                <MudText Class="home-button-text" Typo="Typo.h6">@notification.Name</MudText>
+                                            </div>
+                                        </a>
+                                    </div>
+                                }
+                            }
+
+                            @if (warningNotifs.Any())
+                            {
+                                @foreach (var notification in warningNotifs.Where(n => !string.IsNullOrEmpty(n.Level) && !string.IsNullOrEmpty(n.Name)))
+                                {
+                                    <div class="col-12 col-sm-6 col-md-4 col-lg-3 col-xl-3">
+                                        <a class="notification-list-item @(GetNotificationCssClass(notification.Level)) notification-list-item d-block mb-4"
+                                           @onclick="() => GetOnClickDelegate(notification)">
+                                            <div class="card-header-home pb-1">
+                                                <i class="notification-icon-@notification.Level!.ToLower() icon">
+                                                    <MudIcon Icon="@GetNotificationIcon(notification.Name!)" Size="Size.Large" />
+                                                </i>
+                                                @if (notification.Qty > 0)
+                                                {
+                                                    <MudBadge Color="@GetBadgeColor(notification.Level)" Content="notification.Qty" Bordered="true" />
+                                                }
+                                                <MudText Class="home-button-text" Typo="Typo.h6">@notification.Name</MudText>
+                                            </div>
+                                        </a>
+                                    </div>
+                                }
+                            }
+
+                            @if (infoNotifs.Any())
+                            {
+                                @foreach (var notification in infoNotifs.Where(n => !string.IsNullOrEmpty(n.Level) && !string.IsNullOrEmpty(n.Name)))
+                                {
+                                    <div class="col-12 col-sm-6 col-md-4 col-lg-3 col-xl-3">
+                                        <a class="notification-list-item @(GetNotificationCssClass(notification.Level)) notification-list-item d-block mb-4"
+                                           @onclick="() => GetOnClickDelegate(notification)">
+                                            <div class="card-header-home pb-1">
+                                                <i class="notification-icon-@notification.Level!.ToLower() icon">
+                                                    <MudIcon Icon="@GetNotificationIcon(notification.Name!)" Size="Size.Large" />
+                                                </i>
+                                                @if (notification.Qty > 0)
+                                                {
+                                                    <MudBadge Color="@GetBadgeColor(notification.Level)" Content="notification.Qty" Bordered="true" />
+                                                }
+                                                <MudText Class="home-button-text" Typo="Typo.h6">@notification.Name</MudText>
+                                            </div>
+                                        </a>
+                                    </div>
+                                }
+                            }
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+    }
+}
+
+// Branch
+else
+{
+    <div class="notification-list notification-list-container">
+
+        @if (DangerNotifications!.Any())
+        {
+            <div class="row justify-content-center">
+                @foreach (GetRetailNotificationsDto dangerNotification in DangerNotifications!.Where(n => !string.IsNullOrEmpty(n.Name)))
+                {
+                    <div class="col-12 col-sm-6 col-md-4 col-lg-3 col-xl-3">
+                        <a class="notification-list-item-danger notification-list-item d-block mb-4"
+                           @onclick="() => GetOnClickDelegate(dangerNotification)">
+                            <div class="card-header-home pb-1">
+                                <i class="notification-icon-danger icon">
+                                    <MudIcon Icon="@GetNotificationIcon(dangerNotification.Name!)" Size="Size.Large" />
+                                </i>
+                                @if (dangerNotification.Qty > 0)
+                                {
+                                    <MudBadge Color="Color.Error" Content="dangerNotification.Qty" Bordered="true" />
+                                }
+                                <MudText Class="home-button-text" Typo="Typo.h6">@dangerNotification.Name</MudText>
+                            </div>
+                        </a>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (WarningNotifications!.Any())
+        {
+            <div class="row justify-content-center">
+                @foreach (GetRetailNotificationsDto warningNotification in WarningNotifications!.Where(n => !string.IsNullOrEmpty(n.Name)))
+                {
+                    <div class="col-12 col-sm-6 col-md-4 col-lg-3 col-xl-3">
+                        <a class="notification-list-item-warning notification-list-item d-block mb-4"
+                           @onclick="() => GetOnClickDelegate(warningNotification)">
+                            <div class="card-header-home pb-1">
+                                <i class="notification-icon-warning icon">
+                                    <MudIcon Icon="@GetNotificationIcon(warningNotification.Name!)" Size="Size.Large" />
+                                </i>
+                                @if (warningNotification.Qty > 0)
+                                {
+                                    <MudBadge Color="Color.Warning" Content="warningNotification.Qty" Bordered="true" />
+                                }
+                                <MudText Class="home-button-text" Typo="Typo.h6">@warningNotification.Name</MudText>
+                            </div>
+                        </a>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (InfoNotifications!.Any())
+        {
+            <div class="row justify-content-center">
+                @foreach (GetRetailNotificationsDto infoNotification in InfoNotifications!.Where(n => !string.IsNullOrEmpty(n.Name)))
+                {
+                    <div class="col-12 col-sm-6 col-md-4 col-lg-3 col-xl-3">
+                        <a class="notification-list-item-info notification-list-item d-block mb-4"
+                           @onclick="() => GetOnClickDelegate(infoNotification)">
+                            <div class="card-header-home pb-1">
+                                <i class="notification-icon-info icon">
+                                    <MudIcon Icon="@GetNotificationIcon(infoNotification.Name!)" Size="Size.Large" />
+                                </i>
+                                @if (infoNotification.Qty > 0)
+                                {
+                                    <MudBadge Color="Color.Info" Content="infoNotification.Qty" Bordered="true" />
+                                }
+                                <MudText Class="home-button-text" Typo="Typo.h6">@infoNotification.Name</MudText>
+                            </div>
+                        </a>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (SuccessNotifications!.Any())
+        {
+            <div class="row justify-content-center">
+                @foreach (GetRetailNotificationsDto successNotification in SuccessNotifications!.Where(n => !string.IsNullOrEmpty(n.Name)))
+                {
+                    <div class="col-12 col-sm-6 col-md-4 col-lg-3 col-xl-3">
+                        <a class="notification-list-item-success notification-list-item d-block mb-4"
+                           @onclick="() => GetOnClickDelegate(successNotification)">
+                            <div class="card-header-home pb-1">
+                                <i class="notification-icon-success icon">
+                                    <MudIcon Icon="@GetNotificationIcon(successNotification.Name!)" Size="Size.Large" />
+                                </i>
+                                @if (successNotification.Qty > 0)
+                                {
+                                    <MudBadge Color="Color.Success" Content="successNotification.Qty" Bordered="true" />
+                                }
+                                <MudText Class="home-button-text" Typo="Typo.h6">@successNotification.Name</MudText>
+                            </div>
+                        </a>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Inject]
+    public IIntranetSqlDataAccessClient _intranetSqlDataAccessClient { get; set; } = default!;
+
+    [Inject]
+    public ISnackbar Snackbar { get; set; } = default!;
+
+    [Inject]
+    public IMemoryCache MemoryCache { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback<bool> OnNotificationsLoading { get; set; }
+
+    [CascadingParameter]
+    private string? BranchCode { get; set; } = default!;
+
+    [CascadingParameter]
+    private bool IsBranch { get; set; }
+
+    private int? BranchCodeAsInt { get; set; }
+
+    private List<GetRetailNotificationsDto>? NotificationsByCurrentContext { get; set; } = default!;
+    private List<GetRetailNotificationsDto>? AllNotifications { get; set; } = default!;
+
+    private List<GetRetailNotificationsDto> DangerNotifications { get; set; } = default!;
+    private List<GetRetailNotificationsDto> WarningNotifications { get; set; } = default!;
+    private List<GetRetailNotificationsDto> InfoNotifications { get; set; } = default!;
+    private List<GetRetailNotificationsDto> SuccessNotifications { get; set; } = default!;
+
+    private Dictionary<string, string>? BranchCodeToNameMap { get; set; }
+
+
+    private string LoadingMessage = "Loading Notifications";
+    private bool IsLoading { get; set; } = true;
+    private bool IsRefreshRequested { get; set; } = false;
+    private bool ErrorLoadingNotifications { get; set; } = false;
+    private bool IsDisposed = false;
+
+    private readonly CancellationTokenSource _cts = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadNotifications(false);
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    public async Task RefreshBranchNotifications()
+    {
+        IsRefreshRequested = true;
+        await LoadNotifications(true);
+    }
+
+    private async ValueTask LoadNotifications(bool refreshRequested)
+    {
+        await OnNotificationsLoading.InvokeAsync(true);
+        IsLoading = true;
+        LoadingMessage = IsRefreshRequested ? "Refreshing Notifications" : "Loading Notifications";
+        StateHasChanged();
+
+        if (refreshRequested)
+        {
+            AllNotifications = null;
+        }
+        else
+        {
+            AllNotifications = MemoryCache.Get<List<GetRetailNotificationsDto>>("BranchNotifications");
+        }
+
+        if (AllNotifications is null)
+        {
+            AllNotifications = await _intranetSqlDataAccessClient.GetRetailNotificationsAsync(_cts.Token);
+
+            if (AllNotifications is not null)
+            {
+                MemoryCache.Set("BranchNotifications", AllNotifications, TimeSpan.FromMinutes(5));
+            }
+            else
+            {
+                ErrorLoadingNotifications = true;
+            }
+        }
+
+        if (AllNotifications is not null)
+        {
+            if (BranchCodeToNameMap is null)
+            {
+                BranchCodeToNameMap = StoreIpHelper.GetBranchNames();
+            }
+
+            if (!string.IsNullOrEmpty(BranchCode) && int.TryParse(BranchCode, out int branchCodeInt))
+            {
+                BranchCodeAsInt = branchCodeInt;
+
+                if (BranchCodeAsInt >= 1 && BranchCodeAsInt <= 17)
+                {
+                    NotificationsByCurrentContext = AllNotifications;
+                }
+                else
+                {
+                    NotificationsByCurrentContext = AllNotifications.Where(notifs => notifs.Branch?.Equals(BranchCode) ?? false).ToList();
+                }
+            }
+            else
+            {
+                NotificationsByCurrentContext = null;
+            }
+        }
+
+        if (NotificationsByCurrentContext is not null)
+        {
+            var successNotifications = NotificationsByCurrentContext.Where(n => n.Level?.Equals("SUCCESS", StringComparison.OrdinalIgnoreCase) ?? false).ToList();
+            var warningNotifications = NotificationsByCurrentContext.Where(n => n.Level?.Equals("WARNING", StringComparison.OrdinalIgnoreCase) ?? false).ToList();
+            var dangerNotifications = NotificationsByCurrentContext.Where(n => n.Level?.Equals("DANGER", StringComparison.OrdinalIgnoreCase) ?? false).ToList();
+
+            // Everything else goes to info
+            var otherNotifications = NotificationsByCurrentContext
+                .Where(n =>
+                    !string.Equals(n.Level, "SUCCESS", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(n.Level, "WARNING", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(n.Level, "DANGER", StringComparison.OrdinalIgnoreCase)
+                )
+                .ToList();
+
+            SuccessNotifications = successNotifications ?? new List<GetRetailNotificationsDto>();
+            WarningNotifications = warningNotifications ?? new List<GetRetailNotificationsDto>();
+            DangerNotifications = dangerNotifications ?? new List<GetRetailNotificationsDto>();
+            InfoNotifications = otherNotifications ?? new List<GetRetailNotificationsDto>();
+        }
+        else
+        {
+            ErrorLoadingNotifications = true;
+        }
+
+        await OnNotificationsLoading.InvokeAsync(false);
+        IsLoading = false;
+        IsRefreshRequested = false;
+        StateHasChanged();
+    }
+
+    private void GetOnClickDelegate(GetRetailNotificationsDto notification)
+    {
+        if (!string.IsNullOrEmpty(notification.Url))
+        {
+            NavigationManager.NavigateTo(notification.Url);
+        }
+        else
+        {
+            Severity severity;
+
+            switch (notification.Level?.ToUpper())
+            {
+                case "SUCCESS":
+                    severity = Severity.Success;
+                    break;
+                case "WARNING":
+                    severity = Severity.Warning;
+                    break;
+                case "DANGER":
+                    severity = Severity.Error;
+                    break;
+                default:
+                    severity = Severity.Info;
+                    break;
+            }
+
+            Snackbar.Add(!string.IsNullOrEmpty(notification.Notes) ? notification.Notes : "You are not activated to receive direct requests.", severity);
+        }
+    }
+
+    private string GetNotificationIcon(string notificationName)
+    {
+        return notificationName.ToLower() switch
+        {
+            "direct requests" => Icons.Material.Filled.DoubleArrow,
+            "directs to despatch" => Icons.Material.Filled.AccountTree,
+            "goods in" => Icons.Material.Filled.FactCheck,
+            "mail confirmation" => Icons.Material.Filled.MarkEmailRead,
+            "pos stock take" => Icons.Material.Filled.ViewList,
+            "dts customers" => Icons.Material.Filled.PersonPin,
+            "deliver to store" => Icons.Material.Filled.LocalShipping,
+            _ => Icons.Material.Filled.Info
+        };
+    }
+
+    private string GetNotificationCssClass(string notificationLevel)
+    {
+        switch (notificationLevel.ToLower())
+        {
+            case "danger":
+                return "notification-list-item-danger";
+            case "warning":
+                return "notification-list-item-warning";
+            case "success":
+                return "notification-list-item-success";
+            default:
+                return "notification-list-item-info";
+        }
+    }
+
+    private MudBlazor.Color GetBadgeColor(string notificationLevel)
+    {
+        return notificationLevel.ToLower() switch
+        {
+            "success" => Color.Success,
+            "warning" => Color.Warning,
+            "danger" => Color.Error,
+            _ => Color.Info
+        };
+    }
+
+    private void Dispose()
+    {
+        if (!IsDisposed)
+        {
+            _cts.Cancel();
+            _cts.Dispose();
+            GC.SuppressFinalize(this);
+
+            IsDisposed = true;
+        }
+    }
+}

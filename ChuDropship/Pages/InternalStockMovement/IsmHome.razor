@@ -1,0 +1,1108 @@
+@page "/ISM/Home"
+
+@using ChuDropship.Direct.BL;
+@using ChuDropship.Extensions.Services
+@using ChuDropship.Generic.UI.DropDowns
+@using ChuDropship.Generic.UI.TextFields
+@using ChuDropship.GoodsIn.BL;
+@using ChuDropship.GoodsIn.Entities;
+@using ChuDropship.GoodsIn.Entities.Deliveries;
+@using ChuDropship.GoodsIn.UX.Components;
+@using ChuDropship.ISM.BL.Services;
+@using ChuDropship.ISM.UX.Components;
+@using System.Security.Claims;
+@using ChuDropship.GoodsIn.UX.Components.Deliveries
+@using ChuDropship.GoodsIn.UX.Components.Deliveries.DespatchLines
+@using ChuDropship.Pages.InternalStockMovement.IsmComponents
+@using System.Text.Json
+@using System.Text.Json.Serialization
+@using System.Text
+@using global::Shared.Model.DTOs.GoodsIn;
+@using global::Shared.Model.DTOs.ISM
+@using global::Shared.Model.DTOs.NewDirect;
+@using global::Shared.Model.Pages.PageModelHelper.TextFields
+@using global::Shared.Model.SSMS.ISM
+@using global::Shared.Model.StoreCodes
+@using global::Shared.StateContainers.Documentation;
+@using global::Shared.StateContainers.UserInfo;
+
+@inherits BaseCompClass
+
+<head>
+    <link href="css/components/internal.Stock.Movement.css" rel="stylesheet" />
+</head>
+
+<div class="page">
+    <main>
+        <div class="d-flex justify-content-between">
+            <MudText Typo="Typo.h4" Style="white-space:nowrap;padding-bottom:5px">
+                Internal Stock Movement
+            </MudText>
+
+            @if (!string.IsNullOrEmpty(_userInfoService.BranchCode) && !string.IsNullOrEmpty(_userInfoService.BranchName))
+            {
+                <MudText Class="pt-2" Typo="Typo.h5" Style="white-space:nowrap;padding-bottom:5px">
+                    Hello, @_userInfoService.BranchName (@_userInfoService.BranchCode)
+                </MudText>
+            }
+            else if (!string.IsNullOrEmpty(_userInfoService.UserName))
+            {
+                <MudText Class="pt-2" Typo="Typo.h5" Style="white-space:nowrap;padding-bottom:5px">
+                    @_userInfoService.UserName
+                </MudText>
+            }
+        </div>
+
+        @if (IsLoading)
+        {
+            <div>
+                <MudProgressLinear Color="Color.Dark" Indeterminate="true" Class="my-7" />
+            </div>
+        }
+        else
+        {
+            <div class="pt-2">
+                <MudPaper Style="background-color: #FAFAFA; border: none !important" Outlined="true" Elevation="0" Square="true">
+                    <div class="py-2 px-4">
+                        @if (IsmListForLocation?.Where(ism => ism.StatusId == 1 || ism.StatusId == 2).Any() ?? false)
+                        {
+                            <h5>
+                                Displaying most recent 10 ISMs.
+                            </h5>
+                        }
+                        else
+                        {
+                            <h5>
+                                Displaying most recent 10 ISMs. No existing ISM in progress. Create a new one.
+                            </h5>
+                        }
+                    </div>
+                    <div class="ism-list py-2 px-4">
+
+                        <div class="row flex-wrap">
+
+                            <div class="col-12 col-sm-6 col-md-4 col-lg-3 col-xl-3 mb-3 d-flex">
+                                <div class="ism-list-item-new white-background ism-list-item d-block pt-3 pb-3 text-center flex-fill d-flex flex-column align-items-center justify-content-center" @onclick="() => OnIsmCreateNewClickAsync()">
+                                    <h4>Create New</h4>
+                                    <i class="icon ism-create-new">
+                                        <MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Large" />
+                                    </i>
+                                </div>
+                            </div>
+
+                            @if (IsmListForLocation?.Any() ?? false)
+                            {
+                                foreach (BranchStockMovementHeaderDto ism in IsmListForLocation.Take(10))
+                                {
+                                    <div class="col-12 col-sm-6 col-md-4 col-lg-3 col-xl-3 mb-3">
+
+                                        <div class="@(GetCssClass((int)ism.StatusId!)) white-background ism-list-item d-block pt-3 pb-3 ism-text-center" @onclick="() => OnIsmClickAsync(ism)">
+
+                                            @{
+                                                var statusText = ism.StatusId switch
+                                                {
+                                                    1 => "New",
+                                                    2 => "In Progress",
+                                                    3 => "Submitted",
+                                                    4 => "Discrepancy",
+                                                    5 => "Confirmed",
+                                                    6 => "Cancelled",
+                                                    7 => "Errored",
+                                                    8 => "Reversed",
+                                                    _ => "Processed"
+                                                };
+
+                                                var idText = ism.Id > 0 ? $"(ISM{ism.Id.ToString().PadLeft(7, '0')})" : "";
+                                            }
+
+                                            <h6>@statusText @idText</h6>
+
+                                            <div class="mb-1">
+                                                <small>
+                                                    @($"Created {ism.Created}")
+                                                </small>
+                                            </div>
+
+                                            <div class="mb-1">
+                                                @if (!string.IsNullOrEmpty(ism.Description))
+                                                {
+                                                    <small>
+                                                        @($"{ism.Description}")
+                                                    </small>
+                                                }
+                                                else
+                                                {
+                                                    <small>
+                                                        No description set
+                                                    </small>
+                                                }
+                                            </div>
+
+                                            <div class="d-flex justify-content-center mb-1">
+                                                <div class="mx-2 ism-text-override-left">
+                                                    <small>From:</small>
+                                                    <br />
+                                                    <small>To:</small>
+                                                </div>
+                                                <div class="mx-2 ism-text-override-left">
+                                                    <small class="bold-black">@($"{ism.SiteFromLabel}")</small>
+                                                    <br />
+                                                    <small class="bold-black">@($"{ism.SiteToLabel ?? "Not Set"}")</small>
+                                                </div>
+                                            </div>
+
+                                            @if (ism.StatusId != 1)
+                                            {
+                                                <div class="d-flex justify-content-center">
+                                                    <div class="@(GetIsmTotalsCssClass((int)ism.StatusId!)) mt-1 p-2 mx-2">
+                                                        <span class="bold-black">Total Units</span>
+                                                        <br />
+                                                        <small>@ism!.TotalUnits</small>
+                                                    </div>
+                                                    <div class="@(GetIsmTotalsCssClass((int)ism.StatusId!)) mt-1 p-2 mx-2">
+                                                        <span class="bold-black">Total Value</span>
+                                                        <br />
+                                                        <small>@($"�{ism!.TotalValue:F2}")</small>
+                                                    </div>
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <div class="d-flex justify-content-center">
+                                                    <div class="bg-success mt-1 p-2 mx-2">
+                                                        <span class="bold-white">Total Units</span>
+                                                        <br />
+                                                        <small class="bold-white">-</small>
+                                                    </div>
+                                                    <div class="bg-success mt-1 p-2 mx-2">
+                                                        <span class="bold-white">Total Value</span>
+                                                        <br />
+                                                        <small class="bold-white">-</small>
+                                                    </div>
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            }
+
+                            @if (IsmListForTableView?.Any() ?? false)
+                            {
+
+                                <div class="mt-4 mb-3">
+                                    <h5>
+                                        All ISMs
+                                    </h5>
+                                </div>
+
+                                if (!_userInfoService.IsBranch)
+                                {
+                                    <MudTable Items="@FilteredIsmListForTableView"
+                                              Class="head-office-ism-table"
+                                              Dense="true"
+                                              Square="true"
+                                              RowsPerPage="100"
+                                              FixedHeader="true"
+                                              Height="calc(100vh - 180px)"
+                                              Bordered="true"
+                                              Hover="true"
+                                              ReadOnly="true"
+                                              SortLabel="Sort By"
+                                              Striped="true"
+                                              Filter="new Func<BranchStockMovementHeaderDto, bool>(FilterFunc)"
+                                              OnRowClick="RowClickEvent"
+                                              RowStyleFunc="RowStyleFunc"
+                                              T="BranchStockMovementHeaderDto">
+                                        <ToolBarContent>
+                                            <MudText Typo="Typo.h6">All ISMs (@IsmListForTableView.Count())</MudText>
+                                            <MudSpacer />
+                                            <MudTextField @bind-Value="@FilterResultsString"
+                                                          Immediate="true"
+                                                          Placeholder="Filter Results"
+                                                          Adornment="Adornment.Start"
+                                                          AdornmentIcon="@Icons.Material.Filled.Search"
+                                                          IconSize="Size.Medium"
+                                                          Class="mt-0 pt-0"></MudTextField>
+                                            <MudSpacer />
+                                            <div class="chu-table-status-select">
+                                                <CascadingValue Name="ChuOnSelectedPickListSelectFrom" Value="IsmStatusSelectFrom">
+                                                    <CascadingValue Name="ChuOnSelectedPickListPlaceHolder" Value="@("Select Status")">
+                                                        <ChuOnSelectedPickList OnSelected="HandleOnTableStatusSelected"></ChuOnSelectedPickList>
+                                                    </CascadingValue>
+                                                </CascadingValue>
+                                            </div>
+                                            <MudSpacer />
+                                            <div>
+                                                <MudSwitch @bind-Value="@FilterByCreatedBy" ThumbIcon="@(FilterByCreatedBy==true ? Icons.Material.Filled.Done : Icons.Material.Filled.Close)" ThumbIconColor="@(FilterByCreatedBy==true ? Color.Success : Color.Error)">Filter on Created By</MudSwitch>
+                                            </div>
+                                        </ToolBarContent>
+                                        <ColGroup>
+                                            <col style="width:1px" />
+                                            <col style="width:1px" />
+                                            <col style="width:1px" />
+                                            <col style="width:1px" />
+                                            <col style="width:1px" />
+                                            <col style="width:1px" />
+                                            <col style="width:1px" />
+                                            <col style="width:1px" />
+                                        </ColGroup>
+                                        <HeaderContent>
+                                            <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel InitialDirection="SortDirection.Descending" SortBy="new Func<BranchStockMovementHeaderDto, object>(x=>x.Id!)">Id</MudTableSortLabel></MudTh>
+                                            <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<BranchStockMovementHeaderDto, object>(x=>x.StatusId!)">Status</MudTableSortLabel></MudTh>
+                                            <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<BranchStockMovementHeaderDto, object>(x=>x.Created!)">Created</MudTableSortLabel></MudTh>
+                                            <MudTh id="mud-table-toolbar-headers">Site From</MudTh>
+                                            <MudTh id="mud-table-toolbar-headers">Site To</MudTh>
+                                            <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<BranchStockMovementHeaderDto, object>(x=>x.CreatedBy!)">By</MudTableSortLabel></MudTh>
+                                            <MudTh id="mud-table-toolbar-headers">Description</MudTh>
+                                            <MudTh id="mud-table-toolbar-headers">Totals</MudTh>
+                                        </HeaderContent>
+                                        <RowTemplate>
+                                            <MudTd>
+                                                @($"ISM{context!.Id.ToString().PadLeft(7, '0')}")
+                                            </MudTd>
+                                            @{
+                                                var statusText = context.StatusId switch
+                                                {
+                                                    1 => "New",
+                                                    2 => "In Progress",
+                                                    3 => "Submitted",
+                                                    4 => "Discrepancy",
+                                                    5 => "Confirmed",
+                                                    6 => "Cancelled",
+                                                    7 => "Errored",
+                                                    8 => "Reversed",
+                                                    _ => "Processed"
+                                                };
+                                            }
+                                            <MudTd>
+                                                @statusText
+                                            </MudTd>
+                                            <MudTd>
+                                                @context.Created
+                                            </MudTd>
+                                            <MudTd>
+                                                @(!string.IsNullOrEmpty(context.SiteFromLabel) ? !string.IsNullOrEmpty(context.SiteFrom) ?
+                                                    $"{context.SiteFromLabel}({context.SiteFrom})" : context.SiteFromLabel : context.SiteFrom ?? "Unknown")
+                                            </MudTd>
+                                            <MudTd>
+                                                @(!string.IsNullOrEmpty(context.SiteToLabel) ? !string.IsNullOrEmpty(context.SiteTo) ?
+                                                    $"{context.SiteToLabel}({context.SiteTo})" : context.SiteToLabel : context.SiteTo ?? "Not set")
+                                            </MudTd>
+                                            <MudTd>
+                                                @(context.CreatedBy ?? "Unknown")
+                                            </MudTd>
+                                            <MudTd>
+                                                @(context.Description ?? "")
+                                            </MudTd>
+                                            <MudTd>
+                                                @(context.TotalUnits.HasValue ? context.TotalValue.HasValue ?
+                                                    $"{context.TotalUnits.Value} ({context.TotalValue.Value.ToString("C")})" : $"Units: {context.TotalUnits.Value}" : "")
+                                            </MudTd>
+                                        </RowTemplate>
+                                        <PagerContent>
+                                            <MudTablePager />
+                                        </PagerContent>
+                                    </MudTable>
+                                }
+                                else
+                                {
+                                    <MudTable Items="@FilteredIsmListForTableView"
+                                              Class="head-office-ism-table"
+                                              Dense="true"
+                                              Square="true"
+                                              RowsPerPage="100"
+                                              FixedHeader="true"
+                                              Height="calc(100vh - 180px)"
+                                              Bordered="true"
+                                              Hover="true"
+                                              ReadOnly="true"
+                                              SortLabel="Sort By"
+                                              Striped="true"
+                                              Filter="new Func<BranchStockMovementHeaderDto, bool>(FilterFunc)"
+                                              OnRowClick="RowClickEvent"
+                                              RowStyleFunc="RowStyleFunc"
+                                              T="BranchStockMovementHeaderDto">
+                                        <ToolBarContent>
+                                            <MudText Typo="Typo.h6">All ISMs (@IsmListForTableView.Count())</MudText>
+                                            <MudSpacer />
+                                            <MudTextField @bind-Value="@FilterResultsString"
+                                                          Immediate="true"
+                                                          Placeholder="Filter Results"
+                                                          Adornment="Adornment.Start"
+                                                          AdornmentIcon="@Icons.Material.Filled.Search"
+                                                          IconSize="Size.Medium"
+                                                          Class="mt-0 pt-0"></MudTextField>
+                                            <MudSpacer />
+                                            <div class="chu-table-status-select">
+                                                <CascadingValue Name="ChuOnSelectedPickListSelectFrom" Value="IsmStatusSelectFrom">
+                                                    <CascadingValue Name="ChuOnSelectedPickListPlaceHolder" Value="@("Select Status")">
+                                                        <ChuOnSelectedPickList OnSelected="HandleOnTableStatusSelected"></ChuOnSelectedPickList>
+                                                    </CascadingValue>
+                                                </CascadingValue>
+                                            </div>
+                                            <MudSpacer />
+                                        </ToolBarContent>
+                                        <ColGroup>
+                                            <col style="width:1px" />
+                                            <col style="width:1px" />
+                                            <col style="width:1px" />
+                                            <col style="width:1px" />
+                                            <col style="width:1px" />
+                                            <col style="width:1px" />
+                                        </ColGroup>
+                                        <HeaderContent>
+                                            <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel InitialDirection="SortDirection.Descending" SortBy="new Func<BranchStockMovementHeaderDto, object>(x=>x.Id!)">Id</MudTableSortLabel></MudTh>
+                                            <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<BranchStockMovementHeaderDto, object>(x=>x.StatusId!)">Status</MudTableSortLabel></MudTh>
+                                            <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<BranchStockMovementHeaderDto, object>(x=>x.Created!)">Created</MudTableSortLabel></MudTh>
+                                            <MudTh id="mud-table-toolbar-headers">Site To</MudTh>
+                                            <MudTh id="mud-table-toolbar-headers">Description</MudTh>
+                                            <MudTh id="mud-table-toolbar-headers">Totals</MudTh>
+                                        </HeaderContent>
+                                        <RowTemplate>
+                                            <MudTd>
+                                                @($"ISM{context!.Id.ToString().PadLeft(7, '0')}")
+                                            </MudTd>
+                                            @{
+                                                var statusText = context.StatusId switch
+                                                {
+                                                    1 => "New",
+                                                    2 => "In Progress",
+                                                    3 => "Submitted",
+                                                    4 => "Discrepancy",
+                                                    5 => "Confirmed",
+                                                    6 => "Cancelled",
+                                                    7 => "Errored",
+                                                    8 => "Reversed",
+                                                    _ => "Processed"
+                                                };
+                                            }
+                                            <MudTd>
+                                                @statusText
+                                            </MudTd>
+                                            <MudTd>
+                                                @context.Created
+                                            </MudTd>
+                                            <MudTd>
+                                                @(!string.IsNullOrEmpty(context.SiteToLabel) ? !string.IsNullOrEmpty(context.SiteTo) ?
+                                                    $"{context.SiteToLabel}({context.SiteTo})" : context.SiteToLabel : context.SiteTo ?? "Not set")
+                                            </MudTd>
+                                            <MudTd>
+                                                @(context.Description ?? "")
+                                            </MudTd>
+                                            <MudTd>
+                                                @(context.TotalUnits.HasValue ? context.TotalValue.HasValue ?
+                                                    $"{context.TotalUnits.Value} ({context.TotalValue.Value.ToString("C")})" : $"Units: {context.TotalUnits.Value}" : "")
+                                            </MudTd>
+                                        </RowTemplate>
+                                        <PagerContent>
+                                            <MudTablePager />
+                                        </PagerContent>
+                                    </MudTable>
+                                }
+                                
+
+                                @* Card sorting display - Replaced by table display
+
+                        <div style="padding-left: 10px; padding-right: 10px">
+                        <MudGrid>
+                        <MudItem sm="6" md="4">
+                        <div class="pt-1">
+                        <CascadingValue Name="ChuOnSelectedPickListSelectFrom" Value="IsmStatusSelectFrom">
+                        <CascadingValue Name="ChuOnSelectedPickListPlaceHolder" Value="@("Select Status")">
+                        <ChuOnSelectedPickList OnSelected="HandleOnStatusSelected"></ChuOnSelectedPickList>
+                        </CascadingValue>
+                        </CascadingValue>
+                        </div>
+
+                        </MudItem>
+                        <MudItem sm="6" md="4">
+                        <div class="pt-1">
+                        <CascadingValue Name="ChuDropshipOnTextDownPlaceholder" Value="@OnTextDownPlaceholder">
+                        <ChuDropshipOnTextDownCallbackField OnInput="HandleOnBranchCodeSelected"></ChuDropshipOnTextDownCallbackField>
+                        </CascadingValue>
+                        </div>
+
+                        </MudItem>
+                        <MudItem sm="12" md="4">
+                        <div class="d-flex align-center ma-1 justify-content-sm-between">
+                        <MudCheckBox ValueChanged="(bool b) => HandleFilterCreatedBy(b)" Label="Created By" Color="Color.Success" UnCheckedColor="Color.Dark"></MudCheckBox>
+                        <MudCheckBox ValueChanged="(bool b) => HandleFilterFrom(b)" Label="From" Color="Color.Success" UnCheckedColor="Color.Dark"></MudCheckBox>
+                        <MudCheckBox ValueChanged="(bool b) => HandleFilterTo(b)" Label="To" Color="Color.Success" UnCheckedColor="Color.Dark"></MudCheckBox>
+                        </div>
+                        </MudItem>
+                        </MudGrid>
+                        </div>
+
+                        if (FilteredIsmListForHeadOffice is not null)
+                        {
+                        foreach (BranchStockMovementHeaderDto ism in FilteredIsmListForHeadOffice)
+                        {
+                        <div class="col-12 col-sm-6 col-md-4 col-lg-3 col-xl-3 mb-3">
+
+                        <div class="@(GetCssClass((int)ism.StatusId!)) white-background ism-list-item d-block pt-3 pb-3 ism-text-center" @onclick="() => OnHeadOfficeIsmClickAsync(ism)">
+
+                        @{
+                        var statusText = ism.StatusId switch
+                        {
+                        1 => "New",
+                        2 => "In Progress",
+                        3 => "Submitted",
+                        4 => "Discrepancy",
+                        5 => "Confirmed",
+                        6 => "Cancelled",
+                        7 => "Errored",
+                        8 => "Reversed",
+                        _ => "Processed"
+                        };
+
+                        var idText = ism.Id > 0 ? $"(ISM{ism.Id.ToString().PadLeft(7, '0')})" : "";
+                        }
+
+                        <h6>@statusText @idText</h6>
+
+                        <div class="mb-1">
+                        <small>
+                        @($"Created {ism.Created}")
+                        </small>
+                        </div>
+
+                        <div class="mb-1">
+                        @if (!string.IsNullOrEmpty(ism.Description))
+                        {
+                        <small>
+                        @($"{ism.Description}")
+                        </small>
+                        }
+                        else
+                        {
+                        <small>
+                        No description set
+                        </small>
+                        }
+                        </div>
+
+                        <div class="d-flex justify-content-center mb-1">
+                        <div class="mx-2 ism-text-override-left">
+                        <small>From:</small>
+                        <br />
+                        <small>To:</small>
+                        <br />
+                        <small>By:</small>
+                        </div>
+                        <div class="mx-2 ism-text-override-left">
+                        <small class="bold-black">@($"{ism.SiteFromLabel}")</small>
+                        <br />
+                        <small class="bold-black">@($"{ism.SiteToLabel}")</small>
+                        <br />
+                        <small class="bold-black">@($"{ism.CreatedBy}")</small>
+                        </div>
+                        </div>
+
+                        @if (ism.StatusId != 1)
+                        {
+                        <div class="d-flex justify-content-center">
+                        <div class="@(GetIsmTotalsCssClass((int)ism.StatusId!)) mt-1 p-2 mx-2">
+                        <span class="bold-black">Total Units</span>
+                        <br />
+                        <small>@ism!.TotalUnits</small>
+                        </div>
+                        <div class="@(GetIsmTotalsCssClass((int)ism.StatusId!)) mt-1 p-2 mx-2">
+                        <span class="bold-black">Total Value</span>
+                        <br />
+                        <small>@($"�{ism!.TotalValue:F2}")</small>
+                        </div>
+                        </div>
+                        }
+                        else
+                        {
+                        <div class="d-flex justify-content-center">
+                        <div class="@(GetIsmTotalsCssClass((int)ism.StatusId!)) mt-1 p-2 mx-2">
+                        <span class="bold-white">Total Units</span>
+                        <br />
+                        <small class="bold-white">-</small>
+                        </div>
+                        <div class="@(GetIsmTotalsCssClass((int)ism.StatusId!)) mt-1 p-2 mx-2">
+                        <span class="bold-white">Total Value</span>
+                        <br />
+                        <small class="bold-white">-</small>
+                        </div>
+                        </div>
+                        }
+                        </div>
+                        </div>
+                        }
+                        } *@
+                            }
+
+                        </div>
+                    </div>
+                </MudPaper>
+            </div>
+        }
+    </main>
+</div>
+
+
+@code {
+    [Inject]
+    private IJSRuntime _js { get; set; } = default!;
+
+    [Inject]
+    private ISnackbar _snackbar { get; set; } = default!;
+
+    [Inject]
+    private IDialogService _dialogService { get; set; } = default!;
+
+    [Inject]
+    private NavigationManager _navigationManager { get; set; } = default!;
+
+    [Inject]
+    private DocumentationState _documentationState { get; set; } = default!;
+
+    [Inject]
+    private UserInfoStateService _userInfoService { get; set; } = default!;
+
+    [Inject]
+    private IIsmFactoryService _ismFactoryService { get; set; } = default!;
+
+    [Inject]
+    private IReadOnlyIsmAzureRepo _readOnlyRepo { get; set; } = default!;
+
+    [Inject]
+    private IWriteOnlyIsmAzureRepo _writeOnlyRepo { get; set; } = default!;
+
+    private bool IsLoading { get; set; } = true;
+
+    private List<BranchStockMovementHeaderDto>? IsmListForLocation { get; set; } = null;
+
+    private List<BranchStockMovementHeaderDto>? IsmListForTableView { get; set; } = null;
+    private List<BranchStockMovementHeaderDto>? FilteredIsmListForTableView { get; set; } = null;
+
+    private ChuDropshipOnTextDownPlaceholder OnTextDownPlaceholder = default!;
+    private List<string>? IsmStatusSelectFrom { get; set; } = null;
+
+    private bool? _filterCreatedBy;
+
+    private bool FilterCreatedBy
+    {
+        get => _filterCreatedBy ?? false;
+        set
+        {
+            if (_filterCreatedBy != value)
+            {
+                _filterCreatedBy = value;
+            }
+        }
+    }
+
+    private bool? _filterFrom;
+
+    private bool FilterFrom
+    {
+        get => _filterFrom ?? false;
+        set
+        {
+            if (_filterFrom != value)
+            {
+                _filterFrom = value;
+            }
+        }
+    }
+
+    private bool? _filterTo;
+
+    private bool FilterTo
+    {
+        get => _filterTo ?? false;
+        set
+        {
+            if (_filterTo != value)
+            {
+                _filterTo = value;
+            }
+        }
+    }
+
+    private string? _filterBranch;
+
+    private string FilterBranch
+    {
+        get => _filterBranch ?? string.Empty;
+        set
+        {
+            if (_filterBranch != value)
+            {
+                _filterBranch = value;
+            }
+        }
+    }
+
+    private string? _selectedStatusCodeFilter;
+
+    private string SelectedStatusCodeFilter
+    {
+        get => _selectedStatusCodeFilter ?? string.Empty;
+        set
+        {
+            if (_selectedStatusCodeFilter != value)
+            {
+                _selectedStatusCodeFilter = value;
+            }
+        }
+    }
+
+    private string FilterResultsString = "";
+    private bool FilterByCreatedBy { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        //_documentationState.SetDocumentationUrlDeliveryChecker(); set to ism documentation
+
+        try
+        {
+            OnTextDownPlaceholder = new("Start Typing", "Search by branch code or name", "Filters by StartsWith");
+            IsmStatusSelectFrom = Enum.GetNames(typeof(IsmHeaderStatus)).Prepend("All").ToList();
+            await TryGetHeadersForLocationAsync();
+        }
+        catch (OperationCanceledException oce)
+        {
+            Log.Error($"ISM HOME {nameof(OnInitializedAsync)} Errored. {oce.Message}");
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"ISM HOME {nameof(OnInitializedAsync)} Errored. {ex.Message}");
+        }
+
+        IsLoading = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        //https://localhost:7217/ISM/Home?id=3
+        if (firstRender)
+        {
+            try
+            {
+                var uri = _navigationManager.ToAbsoluteUri(_navigationManager.Uri);
+
+                var hasQueryParam = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).TryGetValue("id", out var idString);
+
+                if (hasQueryParam && int.TryParse(idString, out var id))
+                {
+                    await DisplayProcessedIsmByQueryAsync(id);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Failed to open ISM dialog via header id");
+                _snackbar.Add("Oops, couldn't open the ISM summary. Please try again via the ISM page.", Severity.Warning);
+            }
+        }
+    }
+
+    // MY TABLE LOGIC
+
+    private void RowClickEvent(TableRowClickEventArgs<BranchStockMovementHeaderDto> tableRowClickEventArgs)
+    {
+        var ism = tableRowClickEventArgs.Item;
+
+        if (ism is null)
+        {
+            _snackbar.Add("Oops, something went wrong! Please try again.", Severity.Error);
+            return;
+        }
+
+        if (ism?.StatusId >= 3)
+        {
+            _navigationManager.NavigateTo("ISM/Processed-details/" + ism.Id);
+        }
+        else
+        {
+            if (_userInfoService.IsBranch) // only HO would see ISMs for other branches
+            {
+                _navigationManager.NavigateTo("ISM/Form/" + ism!.Id);
+            }
+            else
+            {
+                _snackbar.Add("Cannot modify ISM for other stores... Yet", Severity.Info);
+            }
+        }
+    }
+
+    private bool FilterFunc(BranchStockMovementHeaderDto element) => FilterFuncSearch(element, FilterResultsString, FilterByCreatedBy);
+
+    private bool FilterFuncSearch(BranchStockMovementHeaderDto element, string filterResults, bool filterByCreatedBy)
+    {
+        bool returnIsmRow = false;
+
+        try
+        {
+            if (filterByCreatedBy)
+            {
+                if (element.CreatedBy?.Contains(filterResults, StringComparison.OrdinalIgnoreCase) ?? false)
+                {
+                    returnIsmRow = true;
+                }
+            }
+            else
+            {
+                if (element.Id.ToString()!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+                {
+                    returnIsmRow = true;
+                }
+                else if (element.SiteFrom?.Contains(filterResults, StringComparison.OrdinalIgnoreCase) ?? false)
+                {
+                    returnIsmRow = true;
+                }
+                else if (element.SiteFromLabel?.Contains(filterResults, StringComparison.OrdinalIgnoreCase) ?? false)
+                {
+                    returnIsmRow = true;
+                }
+                else if (element.SiteTo?.Contains(filterResults, StringComparison.OrdinalIgnoreCase) ?? false)
+                {
+                    returnIsmRow = true;
+                }
+                else if (element.SiteFrom?.Contains(filterResults, StringComparison.OrdinalIgnoreCase) ?? false)
+                {
+                    returnIsmRow = true;
+                }
+                else if (element.CreatedBy?.Contains(filterResults, StringComparison.OrdinalIgnoreCase) ?? false)
+                {
+                    returnIsmRow = true;
+                }
+                else if (element.Description?.ToString()?.Contains(filterResults, StringComparison.OrdinalIgnoreCase) ?? false)
+                {
+                    returnIsmRow = true;
+                }
+                else if (element.Created.ToString().Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+                {
+                    returnIsmRow = true;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            return false;
+        }
+
+        return returnIsmRow;
+    }
+
+    private string? RowStyleFunc(BranchStockMovementHeaderDto ism, int index)
+    {
+        return GetBackgroundColourByStatus(ism.StatusId ?? 0);
+    }
+
+    private void HandleOnTableStatusSelected(string? selectedStatus)
+    {
+        FilteredIsmListForTableView = IsmListForTableView;
+
+        var statusNamesWithValue = Enum.GetValues(typeof(IsmHeaderStatus))
+            .Cast<IsmHeaderStatus>()
+            .ToDictionary(e => Enum.GetName(typeof(IsmHeaderStatus), e)!, e => (int)e);
+
+        if (selectedStatus?.Equals("all", StringComparison.OrdinalIgnoreCase) ?? true)
+        {
+            SelectedStatusCodeFilter = string.Empty;
+        }
+        else if (statusNamesWithValue.TryGetValue(selectedStatus ?? string.Empty, out var statusId))
+        {
+            SelectedStatusCodeFilter = statusId.ToString();
+        }
+
+        if (!string.IsNullOrEmpty(SelectedStatusCodeFilter))
+        {
+            FilteredIsmListForTableView = FilteredIsmListForTableView?
+                .Where(ism => SelectedStatusCodeFilter.Equals(ism.StatusId.ToString()))
+                .ToList();
+        }
+    }
+
+    // MY FILTERS
+    private void HandleOnStatusSelected(string? selectedStatus)
+    {
+        var statusNamesWithValue = Enum.GetValues(typeof(IsmHeaderStatus))
+            .Cast<IsmHeaderStatus>()
+            .ToDictionary(e => Enum.GetName(typeof(IsmHeaderStatus), e)!, e => (int)e);
+
+        if (selectedStatus?.Equals("all", StringComparison.OrdinalIgnoreCase) ?? true)
+        {
+            SelectedStatusCodeFilter = string.Empty;
+        }
+        else if (statusNamesWithValue.TryGetValue(selectedStatus ?? string.Empty, out var statusId))
+        {
+            SelectedStatusCodeFilter = statusId.ToString();
+        }
+
+        HandleOnBranchCodeSelected(FilterBranch);
+    }
+
+    private void HandleOnBranchCodeSelected(string? selectedBranchName)
+    {
+        FilteredIsmListForTableView = IsmListForTableView;
+        FilterBranch = string.IsNullOrEmpty(selectedBranchName) ? string.Empty : selectedBranchName;
+
+        // Fetch matching keys based on the selected branch filter
+        var branchesDictionary = StoreIpHelper.GetBranchNames();
+        branchesDictionary.Add("KILNFARM", "Chu Warehouse");
+
+        var matchingKeys = branchesDictionary.Where(dict => dict.Value.StartsWith(FilterBranch, StringComparison.OrdinalIgnoreCase) ||
+            dict.Key.StartsWith(FilterBranch, StringComparison.OrdinalIgnoreCase))
+            .Select(dict => dict.Key)
+            .ToList();
+
+        // Apply status filter if selected
+        if (!string.IsNullOrEmpty(SelectedStatusCodeFilter))
+        {
+            FilteredIsmListForTableView = FilteredIsmListForTableView?
+                .Where(ism => SelectedStatusCodeFilter.Equals(ism.StatusId.ToString()))
+                .ToList();
+        }
+
+        // Apply branch-related filters if any are enabled
+        if (!FilterFrom && !FilterTo && !FilterCreatedBy)
+        {
+            FilteredIsmListForTableView = FilteredIsmListForTableView?
+            .Where(ism => ism != null &&
+                ((matchingKeys.Any(key => ism.SiteFrom?.Contains(key, StringComparison.OrdinalIgnoreCase) ?? false)) ||
+                (matchingKeys.Any(key => ism.SiteTo?.Contains(key, StringComparison.OrdinalIgnoreCase) ?? false)) ||
+                (matchingKeys.Any(key => ism.CreatedBy?.Contains(key, StringComparison.OrdinalIgnoreCase) ?? false))))
+            .ToList();
+        }
+        else
+        {
+            FilteredIsmListForTableView = FilteredIsmListForTableView?
+            .Where(ism => ism != null &&
+                ((FilterFrom && matchingKeys.Any(key => ism.SiteFrom?.Contains(key, StringComparison.OrdinalIgnoreCase) ?? false)) ||
+                 (FilterTo && matchingKeys.Any(key => ism.SiteTo?.Contains(key, StringComparison.OrdinalIgnoreCase) ?? false)) ||
+                 (FilterCreatedBy && matchingKeys.Any(key => ism.CreatedBy?.Contains(key, StringComparison.OrdinalIgnoreCase) ?? false))))
+            .ToList();
+        }
+
+        if (!FilteredIsmListForTableView?.Any() ?? true)
+        {
+            _snackbar.Add("No results from filter - returned full list", Severity.Info);
+            FilteredIsmListForTableView = IsmListForTableView;
+        }
+
+        StateHasChanged();
+    }
+
+    private void HandleFilterCreatedBy(bool b)
+    {
+        FilterCreatedBy = b;
+        HandleOnBranchCodeSelected(FilterBranch);
+    }
+    private void HandleFilterFrom(bool b)
+    {
+        FilterFrom = b;
+        HandleOnBranchCodeSelected(FilterBranch);
+    }
+    private void HandleFilterTo(bool b)
+    {
+        FilterTo = b;
+        HandleOnBranchCodeSelected(FilterBranch);
+    }
+
+    public async Task OnIsmCreateNewClickAsync()
+    {
+        var existingIsmHeaderForLocationNew = await _readOnlyRepo.HeaderGetListAsync(_cts.Token, statusId: IsmHeaderStatus.New, createdBy: _userInfoService.IsBranch ? _userInfoService.BranchCode : "KILNFARM");
+
+        if (existingIsmHeaderForLocationNew?.Any() ?? false)
+        {
+            _snackbar.Add("You already have a new ISM to fill!", Severity.Info);
+        }
+        else
+        {
+            var siteFrom = _userInfoService.IsBranch ? _userInfoService.BranchCode : "KILNFARM";
+            //var siteTo = _userInfoService.IsBranch ? "KILNFARM" : "163"; // default aberdeen if HO
+
+            var newHeaderResponse = await _writeOnlyRepo.HeaderUpsertAsync(_cts.Token, siteFrom: siteFrom, siteTo: null, statusId: IsmHeaderStatus.New, createdBy: _userInfoService.IsBranch ? _userInfoService.BranchCode : "KILNFARM");
+
+            if (newHeaderResponse is not null)
+            {
+                _navigationManager.NavigateTo("ISM/Form/" + newHeaderResponse.Id);
+            }
+            else
+            {
+                _snackbar.Add("New ISM not created. Please try again.", Severity.Warning);
+            }
+        }
+    }
+
+    private string GetCssClass(int statusId)
+    {
+        return statusId switch
+        {
+            1 => "ism-list-item-new",
+            2 => "ism-list-item-in-progress",
+            3 => "ism-list-item-submitted",
+            4 => "ism-list-item-discrepancy",
+            5 => "ism-list-item-confirmed",
+            6 => "ism-list-item-cancelled",
+            7 => "ism-list-item-errored",
+            8 => "ism-list-item-reversed",
+            _ => "ism-list-item-info",
+        };
+    }
+
+    private string GetIsmTotalsCssClass(int statusId)
+    {
+        return statusId switch
+        {
+            1 => "user-info-panel-new",
+            2 => "user-info-panel-in-progress",
+            3 => "user-info-panel-submitted",
+            4 => "user-info-panel-discrepancy",
+            5 => "user-info-panel-confirmed",
+            6 => "user-info-panel-cancelled",
+            7 => "user-info-panel-error",
+            8 => "user-info-panel-reversed",
+            _ => "user-info-panel-info",
+        };
+    }
+
+    private string GetBackgroundColourByStatus(int statusId)
+    {
+        return statusId switch
+        {
+            1 => "background-color: rgba(0, 180, 0, 0.1)",
+            2 => "background-color: rgba(255, 193, 7, 0.2)",
+            3 => "background-color: rgba(0, 123, 255, 0.2)",
+            4 => "background-color: rgba(255, 193, 7, 0.2)",
+            5 => "background-color: rgba(0, 128, 0, 0.2)",
+            6 => "background-color: rgba(220, 53, 69, 0.2)",
+            7 => "background-color: rgba(220, 53, 69, 0.2)",
+            8 => "background-color: rgba(128, 0, 128, 0.2)",
+            _ => "user-info-panel-info",
+        };
+    }
+
+    public void OnIsmClickAsync(BranchStockMovementHeaderDto? ism)
+    {
+        if (ism is null)
+        {
+            _snackbar.Add("Oops, something went wrong! Please try again.", Severity.Error);
+            return;
+        }
+
+        if (ism?.StatusId >= 3)
+        {
+            _navigationManager.NavigateTo("ISM/Processed-details/" + ism.Id);
+        }
+        else
+        {
+            _navigationManager.NavigateTo("ISM/Form/" + ism!.Id);
+        }
+    }
+
+    public void OnHeadOfficeIsmClickAsync(BranchStockMovementHeaderDto? ism)
+    {
+        if (ism is null)
+        {
+            _snackbar.Add("Oops, something went wrong! Please try again.", Severity.Error);
+            return;
+        }
+
+        if (ism?.StatusId >= 3)
+        {
+            _navigationManager.NavigateTo("ISM/Processed-details/" + ism.Id);
+        }
+        else
+        {
+            _snackbar.Add("Cannot modify ISM for other stores... Yet", Severity.Info);
+        }
+    }
+
+    private async Task DisplayProcessedIsmByQueryAsync(int id)
+    {
+        var ismHeaderResponse = await _readOnlyRepo.HeaderGetListAsync(_cts.Token, id: id);
+
+        if (!ismHeaderResponse?.Any() ?? true)
+        {
+            _snackbar.Add("Oops - Something went wrong!", Severity.Warning);
+            return;
+        }
+
+        var ismHeader = ismHeaderResponse!.FirstOrDefault();
+
+        if (ismHeader?.StatusId >= 3)
+        {
+            Log.Information($"{nameof(DisplayProcessedIsmByQueryAsync)} user about to visit processed ISM via ISM/Processed-details/{ismHeader.Id}");
+            _navigationManager.NavigateTo("ISM/Processed-details/" + ismHeader.Id);
+        }
+        else
+        {
+            _snackbar.Add("Cannot view an ISM in progress", Severity.Info);
+        }
+    }
+
+    private async Task TryGetHeadersForLocationAsync()
+    {
+        var allHeadersForLocationResponse = await _readOnlyRepo.HeaderGetListAsync(_cts.Token, createdBy: _userInfoService.IsBranch ? _userInfoService.BranchCode : "KILNFARM");
+
+        if (allHeadersForLocationResponse?.Any() ?? false)
+        {
+            bool inconsistenciesInLinesFound = false;
+            List<BranchStockMovementHeaderDto> headersToAssign = new();
+
+            foreach (var ismHeader in allHeadersForLocationResponse)
+            {
+                decimal totalValue = 0;
+                int totalUnits = 0;
+
+                var productLines = await _readOnlyRepo.LineGetListAsync(_cts.Token, branchStockMovementHeaderId: ismHeader.Id);
+
+                if (productLines?.Any() ?? false)
+                {
+                    foreach (var product in productLines)
+                    {
+                        if (!product.Price.HasValue || !product.Qty.HasValue)
+                        {
+                            inconsistenciesInLinesFound = true;
+                            break;
+                        }
+
+                        totalValue += product.Price.Value * product.Qty.Value;
+                        totalUnits += product.Qty.Value;
+                    }
+                }
+
+                if (inconsistenciesInLinesFound)
+                {
+                    break;
+                }
+
+                ismHeader.TotalValue = totalValue;
+                ismHeader.TotalUnits = totalUnits;
+                headersToAssign.Add(ismHeader);
+            }
+
+            IsmListForLocation = inconsistenciesInLinesFound
+                ? allHeadersForLocationResponse
+                : headersToAssign;
+        }
+
+        var allHeaders = await _readOnlyRepo.HeaderGetListAsync(_cts.Token);
+
+        if (allHeaders?.Any() ?? false)
+        {
+            if (!_userInfoService.IsBranch)
+            {
+                //IsmListForHeadOffice = allHeaders.Where(H1 => (!H1?.CreatedBy?.Contains("KILNFARM", StringComparison.InvariantCultureIgnoreCase) ?? false)).ToList(); //ignore home office ISMs in table
+
+                IsmListForTableView = allHeaders;
+                FilteredIsmListForTableView = IsmListForTableView;
+            }
+            else
+            {
+                if (!string.IsNullOrEmpty(_userInfoService.BranchCode))
+                {
+                    IsmListForTableView = allHeaders.Where(h => (h?.CreatedBy?.Contains(_userInfoService.BranchCode, StringComparison.InvariantCultureIgnoreCase) ?? false)).ToList();
+                    FilteredIsmListForTableView = IsmListForTableView;
+                }
+            }
+        }
+    }
+}

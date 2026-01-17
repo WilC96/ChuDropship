@@ -1,0 +1,625 @@
+@using Microsoft.Extensions.Configuration;
+@using Microsoft.Extensions.Options;
+@using ChuDropship.GoodsIn.BL;
+@using ChuDropship.GoodsIn.Entities.Deliveries;
+@using System.Diagnostics;
+@using ChuDropship.GoodsIn.UX.Components.Deliveries.Modals;
+@using Serilog;
+@using Shared.StateContainers.GoodsIn
+
+<head>
+    <link href="css/components/deliveryChecker.Table.css" rel="stylesheet" />
+</head>
+
+@if (IsLoading)
+{
+    <CascadingValue Name="CountOfLines" Value="@DespatchLines?.Count">
+        <ProductTableLoader></ProductTableLoader>
+    </CascadingValue>
+}
+else
+{
+    @if (!IsReadOnly)
+    {
+        @if (!HasDespatchLines)
+        {
+            if (Verbose && (!DespatchDetails?.Despatch?.IsMissing ?? true))
+            {
+                <p>No despatch lines to display.</p>
+            }
+        }
+        else
+        {
+            <div class="mb-3">
+                <MudTable Items="@DespatchLines"
+                          Filter="new Func<DespatchLineDto,bool>(FilterFunc)"
+                          Dense="true"
+                          Square="true"
+                          FixedHeader="true"
+                          Bordered="true"
+                          Striped="true"
+                          Elevation="1"
+                          RowStyleFunc="RowStyleFunc">
+                    <ToolBarContent>
+                        <MudText Typo="Typo.h6">Delivery Lines (@DespatchLines?.Count())</MudText>
+                        <div class="mx-2" style="padding-top:2px;">
+                            <MudButton Class="delivery-reset-button rounded-0 ml-4 mr-1"
+                                       Style="height: 32px;"
+                                       Disabled="@ResetButtonDisable"
+                                       OnClick="ResetOrUnpopulate"
+                                       Variant="Variant.Text"
+                                       StartIcon="@Icons.Material.Filled.Refresh"
+                                       Color="Color.Dark">@ResetButtonLabel</MudButton>
+                        </div>
+
+                        <div style="padding-top:2px;">
+                            @if (DespatchDetails.Despatch?.Site?.Contains("boundary", StringComparison.InvariantCultureIgnoreCase) ?? false)
+                            {
+                                <MudButton Class="delivery-reset-button rounded-0 ml-4 mr-1"
+                                           Style="height: 32px;"
+                                           OnClick="HandleAutoPopulationOnClickAsync"
+                                           Variant="Variant.Text"
+                                           StartIcon="@Icons.Material.Filled.AutoMode"
+                                           Color="Color.Dark">Auto Populate</MudButton>
+                            }
+                        </div>
+
+                        <MudSpacer />
+                        <MudTextField @bind-Value="@FilterResultsString"
+                                      Immediate="true"
+                                      Clearable="true"
+                                      Placeholder="Find delivery line by SKU"
+                                      Adornment="Adornment.Start"
+                                      AdornmentIcon="@Icons.Material.Filled.Search"
+                                      IconSize="Size.Medium"
+                                      Class="mt-0 pt-0"></MudTextField>
+                    </ToolBarContent>
+                    <HeaderContent>
+                        <MudTh>@ProductTitle</MudTh>
+                        <MudTh>SKU</MudTh>
+                        <MudTh>Qty Expected</MudTh>
+                        <MudTh>Qty Received</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        @if (context.Show)
+                        {
+                            <MudTd>
+                                @(context.Product?.ProductName ?? "Unknown")
+                            </MudTd>
+                            <MudTd>
+                                @(context.Product?.SKU ?? context.DespatchLine?.ProductId)
+                            </MudTd>
+                            <MudTd Class="text-center">
+                                @context.DespatchLine?.QtyDelivered
+                            </MudTd>
+                            <MudTd>
+                                <CascadingValue Name="DespatchLine" Value="@context">
+                                    <CascadingValue Name="StopwatchCancellationTokenSource" Value="@StopwatchCancellationTokenSource">
+                                        <DespatchListItem OnNewDiscrepancyItem="OrderLinesToDisplayQtyExpectedZeroFirst" OnQtyChanged="() => OnDespatchLineQtyChange()"></DespatchListItem>
+                                    </CascadingValue>
+                                </CascadingValue>
+                            </MudTd>
+                        }
+                    </RowTemplate>
+                </MudTable>
+            </div>
+
+        }
+    }
+    else
+    {
+        @if (HasDespatchLines)
+        {
+            <div class="table-responsive mb-3">
+                <table class="table table-bordered table-striped table-hover table-sm">
+                    <thead>
+                        <tr class="@(TableClass)">
+                            <th><small>@ProductTitle</small></th>
+                            <th><small>SKU</small></th>
+                            <th class="text-center"><small>Qty Expected</small></th>
+                            <th class="text-center"><small>Qty Received</small></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (DespatchLineDto line in DespatchLines!)
+                        {
+                            <CascadingValue Name="DespatchLine" Value="@line">
+                                <CascadingValue Name="StopwatchCancellationTokenSource" Value="@StopwatchCancellationTokenSource">
+                                    <DespatchListItem></DespatchListItem>
+                                </CascadingValue>
+                            </CascadingValue>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+}
+
+@code {
+    [CascadingParameter]
+    public DespatchDetails DespatchDetails { get; set; } = default!;
+
+    [CascadingParameter(Name = "ProductTableDespatchLines")]
+    public List<DespatchLineDto>? DespatchLines { get; set; }
+
+    [CascadingParameter(Name = "ProductTableCancellationTokenSource")]
+    public CancellationTokenSource? StopwatchCancellationTokenSource { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OnDisableConfirmDeliveryButton { get; set; }
+
+    [Parameter]
+    public Boolean Verbose { get; set; } = true;
+
+    [Parameter]
+    public String ProductTitle { get; set; } = "Product";
+
+    [Parameter]
+    public String TableClass { get; set; } = "";
+
+    [Parameter]
+    public String IsDisplayingMissing { get; set; } = "";
+
+    [Inject]
+    public IDialogService? DialogService { get; set; }
+
+    [Inject]
+    public IOptions<DeliveryCheckerConfig>? _deliveryCheckerConfig { get; set; }
+
+    [Inject]
+    private IDespatches? _despatches { get; set; }
+
+    [Inject]
+    private ProductTableMediatorService? _mediator { get; set; }
+
+    [Inject]
+    private GoodsInSnackbarInvoke? _goodsInSnackbarInvoke { get; set; }
+
+    public Boolean HasDespatchLines => DespatchLines?.Any() ?? false;
+    public Boolean IsReadOnly => DespatchDetails.IsReadOnly;
+
+    private bool IsLoading { get; set; } = false;
+
+    private string FilterResultsString = "";
+
+    public bool UnpopulateMode { get; set; }
+    public bool HavePopulated { get; set; } = false;
+    public bool HaveActioned { get; set; } = false;
+    public string ResetButtonLabel => UnpopulateMode ? "Unpopulate" : "Reset";
+
+    private bool ResetButtonDisable { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!IsLoading)
+        {
+            IsLoading = true;
+        }
+
+        if (!IsReadOnly)
+        {
+            if (DespatchDetails.Despatch?.IsMissing ?? false)
+            {
+                DespatchLines?.RemoveAll(line => line.DespatchLine?.QtyDelivered == 0 || line.DespatchLine?.QtyDelivered == null);
+            }
+
+            int? minLinesForAutoPopulate = _deliveryCheckerConfig?.Value?.MinLinesForAutoPopulate is not null ? _deliveryCheckerConfig.Value.MinLinesForAutoPopulate : 40;
+
+            List<DespatchLineDto> linesNotNull = DespatchLines!.Where(d => d.DespatchLine is not null && d.DespatchLine.QtyConfirmed != null).ToList();
+            List<DespatchLineDto> linesToRemove = new List<DespatchLineDto>();
+
+            if (linesNotNull.Any())
+            {
+                foreach (DespatchLineDto line in linesNotNull.Where(l => l.DespatchLine is not null && l.DespatchLine.QtyDelivered == 0 && l.DespatchLine.QtyConfirmed == 0))
+                {
+                    line!.DespatchLine!.QtyConfirmed = null;
+                    await DespatchDetails.DespatchLineUpdated(line, true);
+                    linesToRemove.Add(line);
+                }
+            }
+
+            if (linesToRemove.Any())
+            {
+                foreach (var lineToRemove in linesToRemove)
+                {
+                    linesNotNull.Remove(lineToRemove);
+                }
+            }
+
+            if ((DespatchLines != null && !linesNotNull.Any() && DespatchLines.Count >= minLinesForAutoPopulate && !HavePopulated) ||
+                (DespatchDetails.Despatch?.Site?.Contains("boundary", StringComparison.InvariantCultureIgnoreCase) ?? false))
+            {
+                bool userApproval = await DisplayAutoPopulationModalConfAsync();
+
+                if (userApproval)
+                {
+                    await HandleAutoPopulation(false);
+
+                    HavePopulated = true;
+                }
+                else
+                {
+                    await HideLinesWithExpectedZeroReceivedNullOrZeroAsync();
+                }
+            }
+            else
+            {
+                await HideLinesWithExpectedZeroReceivedNullOrZeroAsync();
+            }
+
+            SetResetButton();
+        }
+
+        if (IsLoading)
+        {
+            IsLoading = false;
+        }
+
+        if (HavePopulated)
+        {
+            await OnDisableConfirmDeliveryButton.InvokeAsync(false);
+        }
+        else
+        {
+            await OnDisableConfirmDeliveryButton.InvokeAsync(!DespatchLines!.Where(d => d.DespatchLine is not null && d.DespatchLine.QtyConfirmed != 0 && d.DespatchLine.QtyConfirmed != null).ToList().Any());
+        }
+
+        await Task.Delay(1);
+    }
+
+    private async Task<bool> DisplayAutoPopulationModalConfAsync()
+    {
+        bool result = false;
+
+        try
+        {
+            if (DialogService != null)
+            {
+                DialogParameters modalParams = new()
+                {
+                    { "LinesCount", DespatchLines?.Count ?? 0 }
+                };
+
+                DialogOptions options = new()
+                    {
+                        MaxWidth = MaxWidth.False,
+                        NoHeader = true,
+                        BackgroundClass = "chu-blurry-background-dialog"
+                    };
+
+                var dialog = await DialogService!.ShowAsync<AutoPopulateConfModal>("Auto Population notification", modalParams, options);
+                var dialogResult = await dialog.Result;
+
+                result = (bool)dialogResult.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warning($"{nameof(DisplayAutoPopulationModalConfAsync)} Errored: {ex.Message}");
+            return false;
+        }
+
+        return result;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            OrderLinesToDisplayQtyExpectedZeroFirst();
+
+            await Task.Delay(1);
+        }
+    }
+
+    private async Task ResetOrUnpopulate()
+    {
+        var modalParams = new DialogParameters();
+        modalParams.Add("UnpopulateMode", UnpopulateMode);
+
+        DialogOptions options = new()
+            {
+                MaxWidth = MaxWidth.False,
+                NoHeader = true,
+                BackgroundClass = "chu-blurry-background-dialog"
+            };
+
+        var dialog = await DialogService!.ShowAsync<AreYouSureReset>("Reset Delivery", modalParams, options);
+        var result = await dialog.Result;
+
+        if (result.Canceled)
+        {
+            await OnDisableConfirmDeliveryButton.InvokeAsync(false);
+            await DespatchDetails.OnScannerFocus();
+            await Task.Delay(1);
+            return;
+        }
+
+        StopAllPendingUpdates();
+
+        if (UnpopulateMode)
+        {
+            await HandleAutoPopulation(true);
+        }
+        else
+        {
+            await HandleAutoPopulation(true); // reset mode - does the same thing for now
+        }
+
+        await Task.Delay(1);
+    }
+
+    public async Task HandleAutoPopulationOnClickAsync()
+    {
+        var linesNotUpdated = DespatchLines!.Where(d => d.DespatchLine is not null && d.DespatchLine!.QtyConfirmed != null).ToList();
+
+        await HandleAutoPopulation(false);
+
+        if (linesNotUpdated?.Any() ?? false)
+        {
+            _goodsInSnackbarInvoke?.ShowSnackbar($"{linesNotUpdated.Count} line(s) not updated. Click unpopulate first to auto populate all lines thereafter!", "info");
+        }
+        else
+        {
+            _goodsInSnackbarInvoke?.ShowSnackbar("All lines auto populated!", "success");
+        }
+
+        SetResetButton();
+    }
+
+    public async Task HandleAutoPopulation(bool shouldUnpopulate, bool markAsMissing = false)
+    {
+        LogAutoPopulate(shouldUnpopulate, markAsMissing);
+
+        // Begin auto pop/unpop
+        if (!IsLoading)
+        {
+            IsLoading = true;
+        }
+
+        await OnDisableConfirmDeliveryButton.InvokeAsync(IsLoading);
+        ResetButtonDisable = IsLoading;
+
+        var stopwatch = Stopwatch.StartNew();
+        var batchSize = 8;
+        var updateTasks = new List<Task>();
+
+        try
+        {
+            foreach (DespatchLineDto line in DespatchLines!.Where(d => d.DespatchLine is not null && d.DespatchLine.QtyDelivered > 0 && (shouldUnpopulate ? true : d.DespatchLine!.QtyConfirmed == null)))
+            {
+                line.DespatchLine!.QtyConfirmed = shouldUnpopulate ? null : line.DespatchLine.QtyDelivered;
+
+                if (_despatches is not null)
+                {
+                    var task = _despatches.UpdateDeliveryLine(line);
+                    updateTasks.Add(task);
+                }
+
+                if (updateTasks.Count % batchSize == 0)
+                {
+                    await Task.WhenAll(updateTasks);
+                    updateTasks.Clear();
+                }
+            }
+
+            // run the rest of the tasks
+            if (updateTasks.Count > 0)
+            {
+                await Task.WhenAll(updateTasks);
+            }
+
+            // rm the qty expected items
+            await LinesWithExpectedZeroSetAsNullAsync();
+
+            // add loading buffer
+            stopwatch.Stop();
+
+            if (stopwatch.ElapsedMilliseconds < 250)
+            {
+                await Task.Delay((int)(250 - stopwatch.ElapsedMilliseconds));
+            }
+        }
+        catch (Exception e)
+        {
+            Log.Error($"ProductTable.razor has failed to auto populate delivery lines: {e.Message}");
+        }
+        finally
+        {
+            if (!shouldUnpopulate)
+            {
+                UnpopulateMode = true;
+            }
+            else
+            {
+                ResetButtonDisable = true;
+            }
+
+            if (IsLoading)
+            {
+                IsLoading = false;
+            }
+
+            await OnDisableConfirmDeliveryButton.InvokeAsync(shouldUnpopulate);
+            await DespatchDetails.OnScannerFocus();
+        }
+    }
+
+    private async Task HideLinesWithExpectedZeroReceivedNullOrZeroAsync()
+    {
+        var linesWithExpectedZero = DespatchLines?.Where(l => l.DespatchLine is not null && l.DespatchLine.QtyDelivered == 0 && (l.DespatchLine.QtyConfirmed == 0 || l.DespatchLine.QtyConfirmed == null)).ToList();
+
+        if (linesWithExpectedZero?.Any() ?? false)
+        {
+            foreach (var line in linesWithExpectedZero)
+            {
+                await DespatchDetails.DespatchLineUpdated(line, true);
+            }
+        }
+    }
+
+    private async Task LinesWithExpectedZeroSetAsNullAsync()
+    {
+        var linesWithExpectedZero = DespatchLines?.Where(l => l.DespatchLine is not null && l.DespatchLine.QtyDelivered == 0).ToList();
+
+        if (linesWithExpectedZero is not null && linesWithExpectedZero.Any())
+        {
+            foreach (var line in linesWithExpectedZero)
+            {
+                await DespatchDetails.DespatchLineUpdated(line, true);
+
+                if (line.DespatchLine is not null)
+                {
+                    line.DespatchLine.QtyConfirmed = null;
+                }
+
+                if (_despatches is not null)
+                {
+                    await _despatches.UpdateDeliveryLine(line);
+                }
+            }
+        }
+    }
+
+    private void StopAllPendingUpdates() => _mediator?.RaiseStopUpdatesRequested();
+
+    //public void SetResetButtonGoofy()
+    //{
+    //    var despatchLinesWithQtyConfirmedNotNull = DespatchLines?.Where(l => l.DespatchLine is not null && l.DespatchLine.QtyConfirmed != null);
+
+    //    if (!despatchLinesWithQtyConfirmedNotNull?.Any() ?? false)
+    //    {
+    //        ResetButtonDisable = true;
+    //    }
+    //    else if (despatchLinesWithQtyConfirmedNotNull?.Where(l => l.DespatchLine is not null && (l.DespatchLine.QtyConfirmed != 0 || l.DespatchLine.QtyDelivered != 0)).Any() ?? false)
+    //    {
+    //        ResetButtonDisable = false;
+    //    }
+    //    else
+    //    {
+    //        ResetButtonDisable = true;
+    //    }
+    //}
+
+    public void SetResetButton()
+    {
+        List<DespatchLineDto> productsWithQtyConfirmedValue = DespatchLines?.Where(l => l.DespatchLine is not null && (l.DespatchLine.QtyConfirmed != null || (l.DespatchLine.QtyDelivered == 0) && l.DespatchLine.QtyConfirmed > 0)).ToList() ?? new();
+
+        //ResetButtonDisable = !productsWithQtyConfirmedValue.Any();
+        //ResetButtonDisable = !DespatchLines?.Where(l => l.DespatchLine is not null && (l.DespatchLine.QtyConfirmed != null || l.DespatchLine.QtyDelivered == 0)).Any() ?? false;
+        var result = !DespatchLines?.Where(l => l.DespatchLine?.QtyConfirmed != null).ToList().Any() ?? false;
+        ResetButtonDisable = result;
+    }
+
+    private void OrderLinesToDisplayQtyExpectedZeroFirst()
+    {
+        if (DespatchLines is not null && DespatchLines.Any())
+        {
+            var qtyDeliveredZero = DespatchLines.Where(line => line.DespatchLine?.QtyDelivered == 0);
+
+            var qtyDeliveredNonZero = DespatchLines.Where(line => line.DespatchLine?.QtyDelivered != 0);
+
+            var reorderedDespatchLines = qtyDeliveredZero.Concat(qtyDeliveredNonZero);
+
+            DespatchLines = reorderedDespatchLines.ToList();
+        }
+    }
+
+    private void LogAutoPopulate(bool isUnpopulating = false, bool markAsMissing = false)
+    {
+        var branch = !string.IsNullOrEmpty(DespatchDetails?.Despatch?.Branch) ? DespatchDetails.Despatch.Branch : "unknown";
+        var site = !string.IsNullOrEmpty(DespatchDetails?.Despatch?.Site) ? DespatchDetails.Despatch.Site : "unknown";
+        var lines = DespatchLines is not null ? DespatchLines.Count : 0;
+
+        if (isUnpopulating)
+        {
+            if (markAsMissing)
+            {
+                Log.Information($"Delivery Checker - Unpopulating due to marked as missing for Branch: {branch.Trim()}, Site: {site}. Lines unpopulated: {lines}");
+            }
+            else
+            {
+                Log.Information($"Delivery Checker - Unpopulating for Branch: {branch.Trim()}, Site: {site}. Lines unpopulated: {lines}");
+            }
+        }
+        else
+        {
+            Log.Information($"Delivery Checker - Begin auto populating for Branch: {branch.Trim()}, Site: {site}. Lines to be populated: {lines}");
+        }
+    }
+
+    private bool FilterFunc(DespatchLineDto element) => FilterFuncSearch(element, FilterResultsString);
+
+    private bool FilterFuncSearch(DespatchLineDto element, string filterResults)
+    {
+        bool returnLines = false;
+
+        if (string.IsNullOrEmpty(filterResults))
+        {
+            returnLines = true;
+        }
+        else if (!string.IsNullOrEmpty(element?.Product?.ProductName) && element.Product.ProductName.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnLines = true;
+        }
+        else if (!string.IsNullOrEmpty(element?.Product?.SKU) && element.Product.SKU.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnLines = true;
+        }
+
+        return returnLines;
+    }
+
+    private string? RowStyleFunc(DespatchLineDto line, int index)
+    {
+        if (line?.DespatchLine?.QtyConfirmed != null)
+        {
+            if (line.DespatchLine is not null && line.DespatchLine.QtyDelivered > 0 && line.DespatchLine.QtyConfirmed < line.DespatchLine.QtyDelivered)
+            {
+                return "background-color: rgba(220,53,69, 0.2)"; //danger
+            }
+
+            if (line.DespatchLine is not null && (line.DespatchLine.QtyDelivered < 1 || line.DespatchLine.QtyConfirmed != line.DespatchLine.QtyDelivered))
+            {
+                return "background-color: rgba(255,193,7, 0.3)"; //warning
+            }
+
+            //if (line.DespatchLine is not null && line.DespatchLine.QtyDelivered > 0 && line.DespatchLine.QtyConfirmed > 0 && line.DespatchLine.QtyConfirmed == line.DespatchLine.QtyDelivered)
+            //{
+            //    return "background-color: rgba(25,135,84, 0.1)"; //success
+            //}
+        }
+
+        return null;
+    }
+
+    public async Task OnDespatchLineQtyChange(bool qtyChangedViaScanner = false)
+    {
+        bool thereAreNonNullOrZeroValues = DespatchLines!.Where(d => d.DespatchLine is not null && d.DespatchLine.QtyConfirmed != null && d.DespatchLine.QtyConfirmed != 0).ToList().Any();
+
+        // was this erroring?
+        //await OnDisableConfirmDeliveryButton.InvokeAsync(!thereAreNonNullOrZeroValues);
+
+        await InvokeAsync(async () => await OnDisableConfirmDeliveryButton.InvokeAsync(!thereAreNonNullOrZeroValues));
+
+        SetResetButton();
+
+        await RefreshTable();
+
+        if (qtyChangedViaScanner)
+        {
+            await DespatchDetails.OnScannerFocus();
+        }
+    }
+
+    public async Task RefreshTable()
+    {
+        UnpopulateMode = false;
+
+        // use invoke async?
+        //await Task.Delay(1);
+
+        await InvokeAsync(async () => await Task.Delay(1));
+    }
+}

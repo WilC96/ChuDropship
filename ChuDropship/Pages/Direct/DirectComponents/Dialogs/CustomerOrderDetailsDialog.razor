@@ -1,0 +1,332 @@
+@using ChuDropship.Client.Interlink;
+@using ChuDropship.CustomerHistory.BL;
+@using ChuDropship.Direct.BL;
+@using Serilog;
+@using System.Globalization;
+@using System.Text.Json;
+@using global::Shared.Model.DTOs.CustomerHistory;
+@using global::Shared.Model.DTOs.StockEnquiry;
+@using global::Shared.Model.Interlink.CustomerHistory;
+@using global::Shared.Model.Interlink.Direct;
+@inherits BaseCompClass
+
+<head>
+    <link href="css/components/new.DirectOrders.css" rel="stylesheet" />
+</head>
+
+<MudDialog Gutters="false">
+    <TitleContent>
+        <div class="d-flex justify-content-between align-items-center">
+            <MudText Style="white-space: nowrap;" Typo="Typo.h5">Order Details</MudText>
+            <div style="display: flex; align-items: flex-start;">
+                <MudButtonGroup Style="padding-top: 2px" Size="Size.Large" DropShadow="false" Variant="Variant.Text">
+                    <MudIconButton OnClick="ScrollTop" Icon="@Icons.Material.Filled.VerticalAlignTop" Size="Size.Large"></MudIconButton>
+                    <MudIconButton OnClick="ScrollUp" Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Large"></MudIconButton>
+                    <MudIconButton OnClick="ScrollDown" Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Large"></MudIconButton>
+                    <MudIconButton OnClick="ScrollBottom" Icon="@Icons.Material.Filled.VerticalAlignBottom" Size="Size.Large"></MudIconButton>
+                </MudButtonGroup>
+                <MudIconButton Class="direct-order-details-close ml-4" Icon="@Icons.Material.Filled.Clear" Size="Size.Large" Color="Color.Dark" OnClick="Cancel" />
+            </div>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <MudContainer Style="max-height: calc(100vh - 160px); overflow-y: auto">
+            @if (IsLoading)
+            {
+                <div>
+                    <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-7" />
+                </div>
+            }
+            else if (CustomerDirectOrderDetailsResponse is null)
+            {
+                <div class="py-2" style="display: grid; place-items: center; text-align: center;">
+                    <h5>Order Details not available!</h5>
+                </div>
+            }
+            else
+            {
+                <MudPaper Class="mt-1 mb-4" Elevation="2" Square="true">
+                    <div class="d-flex flex-wrap pt-2 px-3" style="border-bottom: 1px solid rgba(0,0,0,.2);">
+                        <div class="flex-grow-1 mx-3">
+                            @if (!IsNullOrDefault(CustomerDirectOrderDetailsResponse.OrderDetails?.OrderRef))
+                            {
+                                <div class="main-field-container mb-1">
+                                    <div class="custom-icon">
+                                        <MudIcon Icon="@Icons.Material.Filled.Numbers" Size="Size.Large" />
+                                    </div>
+                                    <div class="d-flex flex-column">
+                                        <div class="field">
+                                            Order Reference
+                                        </div>
+                                        <div class="value">
+                                            @CustomerDirectOrderDetailsResponse.OrderDetails?.OrderRef
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                        <div class="flex-grow-1 mx-3">
+                            @if (!IsNullOrDefault(CustomerName))
+                            {
+                                <div class="main-field-container mb-1">
+                                    <div class="custom-icon">
+                                        <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Large" />
+                                    </div>
+                                    <div class="d-flex flex-column">
+                                        <div class="field">
+                                            Customer
+                                        </div>
+                                        <div class="value">
+                                            @CustomerName (No. @CustomerDirectOrderDetails.CustomerNumber)
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                        <div class="flex-grow-1 mx-3">
+                            @if (!IsNullOrDefault(Created))
+                            {
+                                <div class="main-field-container mb-1">
+                                    <div class="custom-icon" style="padding-top: 2px;">
+                                        <MudIcon Icon="@Icons.Material.Filled.Today" Size="Size.Large" />
+                                    </div>
+                                    <div class="d-flex flex-column">
+                                        <div class="field">
+                                            Date Ordered
+                                        </div>
+                                        <div class="value">
+                                            @Created
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                        <div class="flex-grow-1 mx-3">
+                            @if (CustomerDirectOrderDetailsResponse.OrderDetails is not null && !IsNullOrDefault(CustomerDirectOrderDetailsResponse.OrderDetails.OrderStatusDescription))
+                            {
+                                <div class="main-field-container mb-1">
+                                    <div class="custom-icon">
+                                        <MudIcon Icon="@Icons.Material.Filled.ManageSearch" Size="Size.Large" />
+                                    </div>
+                                    <div class="d-flex flex-column">
+                                        <div class="field">
+                                            Status Description
+                                        </div>
+                                        <div class="value">
+                                            @CustomerDirectOrderDetailsResponse.OrderDetails.OrderStatusDescription
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                        <div class="flex-grow-1 mx-3">
+                            @if (CustomerDirectOrderDetailsResponse.OrderDetails is not null && !IsNullOrDefault(CustomerDirectOrderDetailsResponse.OrderDetails.OrderDeliveryDescription))
+                            {
+                                <div class="main-field-container mb-1">
+                                    <div class="custom-icon">
+                                        <MudIcon Icon="@Icons.Material.Filled.LocalShipping" Size="Size.Large" />
+                                    </div>
+                                    <div class="d-flex flex-column">
+                                        <div class="field">
+                                            Delivery Description
+                                        </div>
+                                        <div class="value">
+                                            @CustomerDirectOrderDetailsResponse.OrderDetails.OrderDeliveryDescription
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap" style="border-bottom: 1px solid rgba(0,0,0,.2);">
+                    </div>
+
+                    <MudExpansionPanels MultiExpansion="true" Elevation="0" Square="true">
+                        <MudExpansionPanel>
+                            <TitleContent>
+                                <div class="d-flex px-3">
+                                    <MudText Class="mt-1">Lines</MudText>
+                                    <MudBadge Content="@(CustomerDirectOrderDetails.Lines.Count)" Color="Color.Info" Overlap="true" Class="d-flex ml-auto">
+                                        <MudIcon Icon="@Icons.Material.Filled.AutoAwesomeMotion" Color="Color.Secondary" />
+                                    </MudBadge>
+                                </div>
+                            </TitleContent>
+                            <ChildContent>
+                                @if (CustomerDirectOrderDetails.Lines.Any())
+                                {
+                                    foreach (DirectCustomerOrderLineToDisplay line in CustomerDirectOrderDetails.Lines)
+                                    {
+                                        <div class="col-12 mb-1" style="display: grid; place-items: center; text-align: center;">
+                                            <p class="chu-order-details-sub-header">
+                                                @if (!IsNullOrDefault(line.Description))
+                                                {
+                                                    <span>Line-no @line.DespLine: @line.Description</span>
+                                                }
+                                                else
+                                                {
+                                                    <span>Line-no @line.DespLine</span>
+                                                }
+                                            </p>
+                                        </div>
+
+                                        <div class="d-flex flex-wrap mb-4 pb-1" style="border-bottom: 1px solid rgba(0,0,0,.2);">
+                                            @if (!IsNullOrDefault(line.DespatchRef))
+                                            {
+                                                <div class="flex-grow-1 py-2 px-2 mx-3 mb-1 field-container">
+                                                    <div class="field">
+                                                        Despatch Ref
+                                                    </div>
+                                                    <div class="value">
+                                                        @line.DespatchRef
+                                                    </div>
+                                                </div>
+                                            }
+                                            @if (!IsNullOrDefault(line.StatusCode))
+                                            {
+                                                <div class="flex-grow-1 py-2 px-2 mx-3 mb-1 field-container">
+                                                    <div class="field">
+                                                        Status Code
+                                                    </div>
+                                                    <div class="value">
+                                                        @line.StatusCode
+                                                    </div>
+                                                </div>
+                                            }
+                                            @if (!IsNullOrDefault(line.ProductCode))
+                                            {
+                                                <div class="flex-grow-1 py-2 px-2 mx-3 mb-1 field-container">
+                                                    <div class="field">
+                                                        Product Code
+                                                    </div>
+                                                    <div class="value">
+                                                        @line.ProductCode
+                                                    </div>
+                                                </div>
+                                            }
+                                            @if (!IsNullOrDefault(line.QtyOrdered))
+                                            {
+                                                <div class="flex-grow-1 py-2 px-2 mx-3 mb-1 field-container">
+                                                    <div class="field">
+                                                        Qty Ordered
+                                                    </div>
+                                                    <div class="value">
+                                                        @line.QtyOrdered
+                                                    </div>
+                                                </div>
+                                            }
+                                            @if (!IsNullOrDefault(line.DateDespatched))
+                                            {
+                                                <div class="flex-grow-1 py-2 px-2 mx-3 mb-1 field-container">
+                                                    <div class="field">
+                                                        Qty Ordered
+                                                    </div>
+                                                    <div class="value">
+                                                        @line.DateDespatched
+                                                    </div>
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                }
+                            </ChildContent>
+                        </MudExpansionPanel>
+                    </MudExpansionPanels>
+                </MudPaper>
+            }
+        </MudContainer>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Inject]
+    public IJSRuntime? _js { get; set; }
+
+    [Inject]
+    public ISnackbar _snackbar { get; set; } = default!;
+
+    [Inject]
+    public NavigationManager _navigationManager { get; set; } = default!;
+
+    [Inject]
+    private IInterlinkClient _interlinkClient { get; set; } = default!;
+
+    [Inject]
+    private ICustomerDetailsService _customerDetailsService { get; set; } = default!;
+
+    [Parameter]
+    public string? OrderRef { get; set; } = null;
+
+    [Parameter]
+    public string? Created { get; set; } = null;
+
+    [Parameter]
+    public string? CustomerName { get; set; } = null;
+
+    private bool IsLoading { get; set; }
+
+    DirectCustomerOrderDetailResponse? CustomerDirectOrderDetailsResponse { get; set; }
+
+    DirectCustomerOrderDetailResponseToDisplay CustomerDirectOrderDetails { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!IsLoading)
+        {
+            IsLoading = true;
+            await Task.Delay(1);
+        }
+
+        if (!string.IsNullOrEmpty(OrderRef))
+        {
+            //CustomerDirectOrderDetails = await _interlinkClient.GetCustomerDirectOrdersAsync("108494", _cts.Token); // test
+            CustomerDirectOrderDetailsResponse = await _interlinkClient.GetCustomerDirectOrdersAsync(OrderRef, _cts.Token);
+
+            if (CustomerDirectOrderDetailsResponse is not null)
+            {
+                CustomerDirectOrderDetails = DirectTransactionStaticDataMapper.MapCustomerOrderDetailsToDisplay(CustomerDirectOrderDetailsResponse);
+            }
+        }
+
+        IsLoading = false;
+        await Task.Delay(1);
+    }
+
+    private bool IsNullOrDefault<T>(T value)
+    {
+        if (value == null)
+            return true;
+
+        Type type = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
+
+        if (type == typeof(string))
+            return string.IsNullOrEmpty(value as string);
+        else if (type == typeof(int) || type == typeof(int?))
+            return Equals(value, default(T));
+        else if (type == typeof(double) || type == typeof(double?))
+            return Equals(value, default(T));
+
+        return false;
+    }
+
+    private async Task ScrollUp() => await ScrollTable("up");
+
+    private async Task ScrollDown() => await ScrollTable("down");
+
+    private async Task ScrollTop() => await ScrollTable("top");
+
+    private async Task ScrollBottom() => await ScrollTable("bottom");
+
+    private async Task ScrollTable(string direction)
+    {
+        if (_js is not null)
+        {
+            await _js.InvokeVoidAsync("scrollTable", direction, ".mud-container");
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

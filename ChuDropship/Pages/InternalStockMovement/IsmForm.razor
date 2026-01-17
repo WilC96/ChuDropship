@@ -1,0 +1,681 @@
+@page "/ISM/Form"
+@page "/ISM/Form/{id:int}"
+
+@using NodaTime
+@using ChuDropship.Direct.BL;
+@using ChuDropship.Extensions
+@using ChuDropship.Extensions.Services
+@using ChuDropship.GoodsIn.BL;
+@using ChuDropship.GoodsIn.Entities;
+@using ChuDropship.GoodsIn.Entities.Deliveries;
+@using ChuDropship.GoodsIn.UX.Components;
+@using ChuDropship.ISM.BL.Services;
+@using ChuDropship.ISM.UX.Components;
+@using System.Security.Claims;
+@using ChuDropship.GoodsIn.UX.Components.Deliveries
+@using ChuDropship.GoodsIn.UX.Components.Deliveries.DespatchLines
+@using ChuDropship.Pages.InternalStockMovement.IsmComponents
+@using System.Text.Json
+@using System.Text.Json.Serialization
+@using System.Text
+@using global::Shared.Model.DTOs.GoodsIn;
+@using global::Shared.Model.DTOs.ISM
+@using global::Shared.Model.DTOs.NewDirect;
+@using global::Shared.Model.DTOs.StoreCodes
+@using global::Shared.Model.SSMS.ISM
+@using global::Shared.Model.SSMS.MSBC
+@using global::Shared.StateContainers.Documentation;
+@using global::Shared.StateContainers.UserInfo;
+
+@inherits BaseCompClass
+
+<head>
+    <link href="css/components/internal.Stock.Movement.css" rel="stylesheet" />
+</head>
+
+<div class="page">
+    <main>
+        <div class="row" style="margin-bottom: 13px;">
+            <div class="col-auto">
+                <MudText Typo="Typo.h4" Style="white-space:nowrap;padding-bottom:5px">
+                    ISM Form
+                </MudText>
+            </div>
+            <div class="col-auto">
+                <div class="row">
+                    <div class="col-auto">
+                        <div class="breadcrumb">
+                            <IsmBreadcrumbs></IsmBreadcrumbs>
+                        </div>
+                    </div>
+                    <div class="delivery-back col-auto" style="padding-top:10px">
+                        <a href="ISM/Home" style="padding: 0; border: none; background: none; cursor: pointer;">
+                            <MudIcon Icon="@Icons.Material.Filled.ArrowBack" Style="color: black" />
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @if (IsLoading)
+        {
+            <IsmHomeLoader />
+        }
+        else
+        {
+            <MsbcProductScanner @ref="IsmProductScanFormRef" OnMsbcProductFound="OnProductScan"></MsbcProductScanner>
+
+            <div class="my-4">
+                <MudPaper Elevation="2" Square="true">
+
+                    <div class="row align-items-center">
+                        <div class="col-12 col-md-6">
+                            <div class="d-flex px-3 pt-1" style="align-items: flex-start">
+                                <div class="pt-3" style="width:160px">
+                                    <h5 style="white-space:nowrap !important">
+                                        Deliver To
+                                    </h5>
+                                </div>
+
+                                <div class="w-100" style="padding-top:6px">
+                                    <CascadingValue Name="DeliveryPicklistParam" Value="@DeliveryPicklistParam">
+                                        <IsmDeliverToSelector OnDeliverToSelected="SetDeliverTo"></IsmDeliverToSelector>
+                                    </CascadingValue>
+                                </div>
+                            </div>
+
+                            <div class="d-flex px-3 pt-1 pb-3" style="align-items: flex-start">
+                                <div class="pt-3" style="width:160px">
+                                    <h5 style="white-space:nowrap !important">
+                                        Deliver From
+                                    </h5>
+                                </div>
+
+                                <div class="w-100" style="padding-top:6px">
+                                    <CascadingValue Name="DeliveryPicklistParam" Value="@DeliveryPicklistParam">
+                                        <IsmDeliverFromSelector OnDeliverFromSelected="SetDeliverFrom"></IsmDeliverFromSelector>
+                                    </CascadingValue>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-md-6 d-flex align-items-center" style="justify-content: space-evenly">
+                            <div>
+                                <div class="ism-totals-text">Total Value</div>
+                                <div class="ism-totals-value">@($"�{TotalValue:F2}")</div>
+                            </div>
+                            <div>
+                                <div class="ism-totals-text">Total Units</div>
+                                <div class="ism-totals-value">@(TotalUnits)</div>
+                            </div>
+                            <div>
+                                <MudButton Disabled="@(!ScannedProducts.Any() || string.IsNullOrEmpty(IsmHeader?.SiteTo))"
+                                           Style="border-radius: 0px;"
+                                           Size="Size.Large"
+                                           OnClick="SubmitIsm"
+                                           Variant="Variant.Filled"
+                                           StartIcon="@Icons.Material.Filled.Check" Color="Color.Success">Submit ISM</MudButton>
+                            </div>
+                        </div>
+
+                        <div class="col-12">
+                            <div class="pt-1 px-3 pb-3">
+                                <MudTextField Value="@UserHeaderDesc"
+                                              ValueChanged="@((string e) => OnUserHeaderDescChangedAsync(e))" Label="Description" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense"></MudTextField>
+                            </div>
+                        </div>
+
+                    </div>
+                </MudPaper>
+            </div>
+
+            <div class="pt-2">
+                @if (ScannedProducts.Any())
+                {
+                    <MudPaper Square="true" Class="my-2">
+                        <MudTable Class="mb-5" Items="@ScannedProducts" Dense="true"
+                                  RowsPerPage="25"
+                                  Square="true"
+                                  Bordered="true"
+                                  Hover="true"
+                                  ReadOnly="true"
+                                  SortLabel="Sort By"
+                                  Striped="true"
+                                  Filter="new Func<IsmProductLine, bool>(FilterFunc)"
+                                  OnRowClick="RowClickEvent"
+                                  T="IsmProductLine">
+                            <ToolBarContent>
+                                <MudText Typo="Typo.h6">Products (@ScannedProducts.Count())</MudText>
+                                <MudSpacer />
+                                <MudTextField @bind-Value="@FilterResultsString"
+                                              Immediate="true"
+                                              Placeholder="Filter Results"
+                                              Adornment="Adornment.Start"
+                                              AdornmentIcon="@Icons.Material.Filled.Search"
+                                              IconSize="Size.Medium"
+                                              Class="mt-0 pt-0"></MudTextField>
+                                <MudSpacer />
+                            </ToolBarContent>
+                            <ColGroup>
+                                <col />
+                                <col />
+                                <col />
+                                <col />
+                                <col />
+                                <col style="width: 1%" />
+                            </ColGroup>
+                            <HeaderContent>
+                                <MudTh id="mud-table-toolbar-headers">Desc</MudTh>
+                                <MudTh id="mud-table-toolbar-headers">Sku</MudTh>
+                                <MudTh id="mud-table-toolbar-headers">Barcode</MudTh>
+                                <MudTh id="mud-table-toolbar-headers">Price</MudTh>
+                                <MudTh>&nbsp;</MudTh>
+                                <MudTh>&nbsp;</MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd>
+                                    @(context?.ProductName ?? "N/A")
+                                </MudTd>
+                                <MudTd>
+                                    @(context?.SKU ?? "N/A")
+                                </MudTd>
+                                <MudTd>
+                                    @(context!.Barcode ?? "N/A")
+                                </MudTd>
+                                <MudTd>
+                                    @(context!.Price.HasValue ? $"�{context!.Price:F2}" : "")
+                                </MudTd>
+                                <MudTd>
+                                    <MudNumericField T="int" Value="context.Qty" ValueChanged="@(newValue => OnQtyChanged(context, newValue))" Min="1" Max="50" />
+                                </MudTd>
+                                <MudTd>
+                                    <div class="chu-ism-delete">
+                                        <MudIconButton Size="Size.Large" Icon="@Icons.Material.Filled.DeleteForever" Color="Color.Error" OnClick="@(x => DeleteFromListAsync(context))"></MudIconButton>
+                                    </div>
+                                </MudTd>
+                            </RowTemplate>
+                            <PagerContent>
+                                <MudTablePager />
+                            </PagerContent>
+                        </MudTable>
+                    </MudPaper>
+                }
+            </div>
+        }
+    </main>
+</div>
+
+
+@code {
+    [Parameter]
+    public int? Id { get; set; } = null;
+
+    [Inject]
+    public ISnackbar _snackbar { get; set; } = default!;
+
+    [Inject]
+    public NavigationManager _navigationManager { get; set; } = default!;
+
+    [Inject]
+    private DocumentationState _documentationState { get; set; } = default!;
+
+    [Inject]
+    private UserInfoStateService _userInfoService { get; set; } = default!;
+
+    [Inject]
+    public IGoodsInProduct _product { get; set; } = default!;
+
+    [Inject]
+    private IIsmFactoryService _ismFactoryService { get; set; } = default!;
+
+    [Inject]
+    private IReadOnlyIsmAzureRepo _readOnlyRepo { get; set; } = default!;
+
+    [Inject]
+    private IWriteOnlyIsmAzureRepo _writeOnlyRepo { get; set; } = default!;
+
+    [Inject]
+    private IEmailService _emailService { get; set; } = default!;
+
+    private MsbcProductScanner? IsmProductScanFormRef;
+
+    private IsmDeliveryAddressesParameter DeliveryPicklistParam { get; set; } = default!;
+
+    private string FilterResultsString = "";
+    private bool IsLoading { get; set; } = true;
+    private bool SkipCallbackOfSelectorInit { get; set; } = true;
+
+    private BranchStockMovementHeaderDto? IsmHeader { get; set; } = null;
+    private List<IsmProductLine> ScannedProducts { get; set; } = new();
+
+    private Decimal TotalValue { get; set; } = 0;
+    private int TotalUnits { get; set; } = 0;
+
+    private string? _userHeaderDesc;
+
+    public string UserHeaderDesc
+    {
+        get => _userHeaderDesc ?? string.Empty;
+        set
+        {
+            if (_userHeaderDesc != value)
+            {
+                _userHeaderDesc = value;
+            }
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        //_documentationState.SetDocumentationUrlDeliveryChecker(); set to ism documentation
+
+        try
+        {
+            var selectedIsmFormAsync = await _readOnlyRepo.HeaderGetListAsync(_cts.Token, id: Id);
+
+            if (selectedIsmFormAsync?.Any() ?? false)
+            {
+                IsmHeader = selectedIsmFormAsync.FirstOrDefault();
+                var productLines = await _readOnlyRepo.LineGetListAsync(_cts.Token, branchStockMovementHeaderId: IsmHeader!.Id);
+
+                if (productLines?.Any() ?? false)
+                {
+                    foreach (var line in productLines)
+                    {
+                        var product = await _product.FindProductBySku(line.Sku!, _cts.Token);
+
+                        if (product is not null)
+                        {
+                            var ismProduct = _ismFactoryService.MapProductTableResponseToIsmProduct(product);
+                            ismProduct.Id = line.Id;
+                            ismProduct.Qty = (int)line.Qty!;
+                            ScannedProducts.Add(ismProduct);
+                        }
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(IsmHeader.Description))
+                {
+                    UserHeaderDesc = IsmHeader.Description;
+                }
+
+                var allAddresses = await _ismFactoryService.GetDeliveryToSelectAsync(_cts.Token);
+                var deliverFrom = IsmHeader.SiteFrom;
+                var deliverTo = IsmHeader.SiteTo;
+
+                IsmDeliveryAddressesParameter pickListParamToAssign = new();
+                pickListParamToAssign.AllDeliveryAddresses = allAddresses;
+                pickListParamToAssign.DeliverFromCodeSaved = deliverFrom;
+                pickListParamToAssign.DeliverToCodeSaved = deliverTo;
+
+                DeliveryPicklistParam = pickListParamToAssign;
+            }
+            else
+            {
+                _snackbar.Add("Oops, something went wrong. Please try again.", Severity.Warning);
+                await Task.Delay(1000);
+
+                _navigationManager.NavigateTo("ISM/Home");
+            }
+
+            RefreshIsmTotals();
+        }
+        catch (OperationCanceledException)
+        {
+
+        }
+        catch (Exception)
+        {
+
+        }
+
+        IsLoading = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void RefreshIsmTotals()
+    {
+        decimal totalValue = 0;
+        int totalUnits = 0;
+
+        foreach (var product in ScannedProducts)
+        {
+            if (product.Price.HasValue)
+            {
+                totalValue += ((decimal)product.Qty) * product.Price.Value;
+            }
+
+            totalUnits += product.Qty;
+        }
+
+        TotalValue = totalValue;
+        TotalUnits = totalUnits;
+    }
+
+    private async Task OnUserHeaderDescChangedAsync(string newValue)
+    {
+        UserHeaderDesc = newValue;
+
+        var submitResponse = await _writeOnlyRepo.HeaderUpsertAsync(
+            _cts.Token,
+            IsmHeader!.Id,
+            createdBy: _userInfoService.IsBranch ? _userInfoService.BranchCode : "KILNFARM",
+            description: UserHeaderDesc);
+    }
+
+    private async Task SubmitIsm()
+    {
+        if (string.IsNullOrEmpty(UserHeaderDesc))
+        {
+            _snackbar.Add("Please add a description first!", Severity.Info);
+            return;
+        }
+
+        // Check if deliver to and from are the same
+        if (string.IsNullOrEmpty(IsmHeader?.SiteTo))
+        {
+            _snackbar.Add("Deliver To must be set!", Severity.Warning);
+
+            return;
+        }
+        else if (string.IsNullOrEmpty(IsmHeader?.SiteFrom))
+        {
+            _snackbar.Add("Deliver From must be set!", Severity.Warning);
+
+            return;
+        }
+        else if (IsmHeader?.SiteTo == IsmHeader?.SiteFrom)
+        {
+            _snackbar.Add("Deliver From and To cannot be the same!", Severity.Warning);
+
+            return;
+        }
+
+        // Check if oxford
+        if (_userInfoService.BranchCode == ConstantStoreCode.Oxford)
+        {
+            LocalDate november29ThisYear = new(2024, 11, 29);
+            var areWePastNovember29 = NodaTimeDateHelper.IsDateOnOrAfterTodayInUK(november29ThisYear);
+
+            if (areWePastNovember29)
+            {
+                _snackbar.Add("Thanks Oxford. ISM registered. It will still appear AMBER. This is normal.", Severity.Info);
+
+                _navigationManager.NavigateTo("ISM/Home");
+
+                return;
+            }
+        }
+
+        try
+        {
+            IsLoading = true;
+            await LogSubmission();
+
+            var submitResponse = await _writeOnlyRepo.HeaderUpsertAsync(
+                _cts.Token,
+                IsmHeader!.Id,
+                statusId: IsmHeaderStatus.Pending,
+                totalUnits: TotalUnits,
+                totalValue: TotalValue,
+                createdBy: _userInfoService.IsBranch ? _userInfoService.BranchCode : "KILNFARM",
+                description: UserHeaderDesc,
+                isSubmitting: true);
+
+            if (submitResponse is null)
+            {
+                _snackbar.Add("Oops - something went wrong! Nothing submitted. Please try again", Severity.Error);
+            }
+            else
+            {
+                await _emailService.SendEmailIsmSubmittedAsync(
+                    submitResponse.Id,
+                    submitResponse.SiteFrom,
+                    submitResponse.SiteFromLabel,
+                    submitResponse.SiteTo,
+                    submitResponse.SiteToLabel,
+                    submitResponse.TotalUnits,
+                    submitResponse.TotalValue,
+                    submitResponse.CreatedBy,
+                    submitResponse.Description,
+                    _cts.Token);
+
+                await Task.Yield();
+
+                _navigationManager.NavigateTo("ISM/Processed-details/" + submitResponse.Id);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"{nameof(SubmitIsm)} Errored. {ex.Message}");
+            _snackbar.Add("Oops - something went wrong! Please check your ISM was submitted.", Severity.Error);
+
+            _navigationManager.NavigateTo("ISM/Home");
+        }
+    }
+
+    #region Callbacks
+
+    public async Task OnProductScan(MsbcItemBarcodesDto? product)
+    {
+        if (product is null)
+        {
+            return;
+        }
+
+        var existingProductInList = ScannedProducts.FirstOrDefault(p => p.SKU == product.SKU);
+
+        if (existingProductInList is not null)
+        {
+            existingProductInList.Qty += 1;
+
+            // upsert
+            var upsertLineResponse = await _writeOnlyRepo.LineUpsertAsync(
+                _cts.Token,
+                id: (int)existingProductInList.Id!,
+                price: product.CurrentPrice.HasValue ? (decimal?)product.CurrentPrice.Value : (decimal?)existingProductInList.Price,
+                qty: existingProductInList.Qty,
+                info: "New",
+                createdBy: _userInfoService.IsBranch ? _userInfoService.BranchCode! : "KILNFARM"
+            );
+        }
+        else
+        {
+            // create
+            var createdLineResponse = await _writeOnlyRepo.LineUpsertAsync(
+                _cts.Token,
+                branchStockMovementHeaderId: IsmHeader!.Id,
+                sku: product.SKU,
+                price: product.CurrentPrice.HasValue ? (decimal?)product.CurrentPrice.Value : null,
+                qty: 1,
+                info: "New",
+                createdBy: _userInfoService.IsBranch ? _userInfoService.BranchCode! : "KILNFARM"
+            );
+
+            IsmProductLine? ismProduct = null; //_ismFactoryService.MapProductTableResponseToIsmProduct(product);
+            ismProduct.Qty = 1;
+            ismProduct.Id = createdLineResponse!.Id;
+
+            ScannedProducts.Add(ismProduct);
+        }
+
+        RefreshIsmTotals();
+
+        var updateToInProgressResponse = await _writeOnlyRepo.HeaderUpsertAsync(
+                _cts.Token,
+                IsmHeader!.Id,
+                statusId: IsmHeaderStatus.InProgress,
+                totalUnits: TotalUnits,
+                totalValue: TotalValue,
+                createdBy: _userInfoService.IsBranch ? _userInfoService.BranchCode : "KILNFARM");
+
+        // Change to in progress if new
+        if (IsmHeader?.StatusId == (int)IsmHeaderStatus.New)
+        {
+            if (updateToInProgressResponse?.StatusId.HasValue ?? false)
+            {
+                IsmHeader.StatusId = (int)updateToInProgressResponse.StatusId;
+            }
+        }
+
+        if (IsmProductScanFormRef is not null)
+        {
+            Log.Information("IsmFormOnProductScan FocusAsync");
+            await IsmProductScanFormRef.ScannerFocusAsync();
+        }
+    }
+
+    private async Task SetDeliverTo(DirectStoreAddressDto? ismDeliverTo)
+    {
+        if (IsmHeader?.Id is not null && ismDeliverTo is not null)
+        {
+            var siteTo = (ismDeliverTo?.Code?.Equals("100", StringComparison.InvariantCultureIgnoreCase) ?? false) ? "KILNFARM" : ismDeliverTo?.Code;
+
+            var headerUpsertResponse = await _writeOnlyRepo.HeaderUpsertAsync(
+                _cts.Token,
+                IsmHeader!.Id,
+                siteTo: siteTo,
+                siteToLabel: ismDeliverTo?.Label,
+                createdBy: _userInfoService.IsBranch ? _userInfoService.BranchCode : "KILNFARM");
+
+            Log.Information($"ISM{IsmHeader.Id} [Deliver To] is being set by {IsmHeader.CreatedBy}. Send To: {ismDeliverTo?.Label}({siteTo})");
+
+            IsmHeader = headerUpsertResponse;
+        }
+    }
+
+    private async Task SetDeliverFrom(DirectStoreAddressDto? ismDeliverFrom)
+    {
+        if (IsmHeader?.Id is not null && ismDeliverFrom is not null)
+        {
+            var siteFrom = (ismDeliverFrom?.Code?.Equals("100", StringComparison.InvariantCultureIgnoreCase) ?? false) ? "KILNFARM" : ismDeliverFrom?.Code;
+
+            var headerUpsertResponse = await _writeOnlyRepo.HeaderUpsertAsync(
+                _cts.Token,
+                IsmHeader!.Id,
+                siteFrom: siteFrom,
+                siteFromLabel: ismDeliverFrom?.Label,
+                createdBy: _userInfoService.IsBranch ? _userInfoService.BranchCode : "KILNFARM");
+
+            IsmHeader = headerUpsertResponse;
+        }
+    }
+
+    #endregion
+
+    #region Table Events
+
+    private async Task DeleteFromListAsync(IsmProductLine product)
+    {
+        var deleteResponse = await _writeOnlyRepo.LineDeleteAsync(_cts.Token, (int)product.Id!);
+
+        if (deleteResponse)
+        {
+            _snackbar.Add("Product line successfully deleted", Severity.Success);
+            ScannedProducts.Remove(product);
+            RefreshIsmTotals();
+
+            var updateToInProgressResponse = await _writeOnlyRepo.HeaderUpsertAsync(
+                _cts.Token,
+                IsmHeader!.Id,
+                statusId: IsmHeaderStatus.InProgress,
+                totalUnits: TotalUnits,
+                totalValue: TotalValue,
+                createdBy: _userInfoService.IsBranch ? _userInfoService.BranchCode : "KILNFARM");
+        }
+        else
+        {
+            _snackbar.Add("Oops - something went wrong! Nothing deleted", Severity.Error);
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task OnQtyChanged(IsmProductLine product, int newQty)
+    {
+        var upsertLineResponse = await _writeOnlyRepo.LineUpsertAsync(
+            _cts.Token,
+            id: (int)product.Id!,
+            qty: newQty,
+            createdBy: _userInfoService.IsBranch ? _userInfoService.BranchCode! : "KILNFARM"
+        );
+
+        if (upsertLineResponse is not null)
+        {
+            product.Qty = newQty;
+        }
+
+        RefreshIsmTotals();
+
+        var updateToInProgressResponse = await _writeOnlyRepo.HeaderUpsertAsync(
+                _cts.Token,
+                IsmHeader!.Id,
+                statusId: IsmHeaderStatus.InProgress,
+                totalUnits: TotalUnits,
+                totalValue: TotalValue,
+                createdBy: _userInfoService.IsBranch ? _userInfoService.BranchCode : "KILNFARM");
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private bool FilterFunc(IsmProductLine element) => FilterFuncSearch(element, FilterResultsString);
+
+    private bool FilterFuncSearch(IsmProductLine element, string filterResults)
+    {
+        bool returnProduct = false;
+
+        if (string.IsNullOrEmpty(filterResults))
+        {
+            returnProduct = true;
+        }
+        else if (element.ProductName!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.SKU!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.Barcode!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.ColourText!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.Gender!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+        else if (element.Price.ToString()!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnProduct = true;
+        }
+
+        return returnProduct;
+    }
+
+    private async Task LogSubmission()
+    {
+        var user = _userInfoService.BranchName ?? _userInfoService.UserName ?? _userInfoService.UserInfo;
+        var createdBy = _userInfoService.IsBranch ? _userInfoService.BranchCode : "KILNFARM";
+
+        var getIsmForLogging = (await _readOnlyRepo.HeaderGetListAsync(
+            _cts.Token,
+            IsmHeader!.Id))?.FirstOrDefault();
+        var siteFromCode = getIsmForLogging?.SiteFromLabel;
+        var siteFromLabel = getIsmForLogging?.SiteFromLabel;
+        var siteToCode = getIsmForLogging?.SiteToLabel;
+        var siteToLabel = getIsmForLogging?.SiteToLabel;
+
+        Log.Information($"ISM {nameof(SubmitIsm)} Activity Log. {user} submitted ism with createdBy: {createdBy}, from: {siteFromLabel}({siteFromCode}), to: {siteToLabel}({siteToCode})");
+    }
+
+    private void RowClickEvent(TableRowClickEventArgs<IsmProductLine> tableRowClickEventArgs)
+    {
+        // do nothing
+    }
+
+    #endregion
+}

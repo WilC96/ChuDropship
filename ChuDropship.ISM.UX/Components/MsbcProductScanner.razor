@@ -1,0 +1,304 @@
+@using Microsoft.AspNetCore.Components.Web;
+@using Microsoft.JSInterop
+@using ChuDropship.Extensions
+@using ChuDropship.GoodsIn.BL;
+@using ChuDropship.SqlDataAccess.MSBC
+@using Serilog;
+@using System.Text.RegularExpressions;
+@using Shared.Model.SSMS.MSBC
+
+@inherits GoodsIn.UX.Components.BaseCompClass
+
+<div class="chu-top-border" style="margin-top:13px;">
+    <MudPaper Elevation="1" Square="true" Outlined="true">
+        <div class=@($"{UserInfoPanelBg} py-3") style="display: flex; justify-content: center; align-items: center;">
+            <div class="pl-3 pr-2" style="display: flex; align-items: center;">
+                <MudIcon Icon="@UserInfoPanelIcon" Color="Color.Info"></MudIcon>
+                <MudText Class="pl-2" Style="padding-top: 2px" Typo="Typo.body2">
+                    @UserInfoPanelMessage
+                </MudText>
+            </div>
+        </div>
+        <div class="px-6 pt-3 d-inline-flex w-100 justify-content-between">
+            <div style="width: 90%;">
+                <input class="form-control" placeholder="@ScannerPlaceholder"
+                @bind="@ScannerInput" @bind:event="oninput" @onkeyup="ScanEvent" @ref="ScannerInputRef" disabled="@IsDisabled" @onfocus="OnInputFocus" @onblur="OnInputBlur" />
+            </div>
+            <div class="pl-6">
+                <MudButton StartIcon="@Icons.Material.Filled.Search" Class="rounded-0" Style="height: 40px" OnClick="@(async () => await LoadProduct(_cts.Token))" Variant="Variant.Filled" Color="Color.Dark" Disabled="@IsDisabled">Enter</MudButton>
+            </div>
+        </div>
+
+        <div class="px-6 py-2">
+            @if (NoProductsFound)
+            {
+                @if (NoProductsFoundFromSku)
+                {
+                    if (DuplicateNoProductsFoundSku > 1)
+                    {
+                        <p class="mb-0" style="color: #F44336">
+                            <span>Still no products found - please ensure you've entered a valid SKU</span>
+                        </p>
+                    }
+                    else
+                    {
+                        <p class="mb-0" style="color: #F44336">
+                            <span>No products found - please check the SKU entered</span>
+                        </p>
+                    }
+                }
+                else
+                {
+                    if (DuplicateNoProductsFoundBarcode > 2)
+                    {
+                        <p class="mb-0" style="color: #F44336">
+                            <span>This barcode is likely invalid - Please enter the SKU instead</span>
+                        </p>
+                    }
+                    else if (DuplicateNoProductsFoundBarcode > 1)
+                    {
+                        <p class="mb-0" style="color: #F44336">
+                            <span>Still no products found - There may be an issue with the barcode</span>
+                        </p>
+                    }
+                    else
+                    {
+                        <p class="mb-0" style="color: #F44336">
+                            <span>No products found - Try entering the product SKU instead</span>
+                        </p>
+                    }
+                }
+            }
+
+            @if (LastScannedItem != null)
+            {
+                if (NoProductsFound)
+                {
+                    <p class="mb-0">
+                        <strong>Last Scanned Item: </strong>
+                        <span>@(ChuDropshipStringHelper.TruncateString(LastScannedItem.Description, 30)) (@LastScannedItem.SKU)</span>
+                        @if (DuplicateProductScan > 1)
+                        {
+                            <span class="ms-2">
+                                X @DuplicateProductScan
+                            </span>
+                        }
+                    </p>
+                }
+                else
+                {
+                    <p class="mb-0">
+                        <strong>Last Scanned Item: </strong>
+                        <span>@(ChuDropshipStringHelper.TruncateString(LastScannedItem.Description, 30)) (@LastScannedItem.SKU)</span>
+                        @if (DuplicateProductScan > 1)
+                        {
+                            <span class="ms-2">
+                                X @DuplicateProductScan
+                            </span>
+                        }
+                    </p>
+                }
+            }
+        </div>
+    </MudPaper>
+</div>
+
+@code {
+    private ElementReference ScannerInputRef;
+    private string? ScannerInput;
+
+    [Inject]
+    private IMsbcViewService _msbcViewService { get; set; } = default!;
+    //private IGoodsInProduct _product { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback<MsbcItemBarcodesDto> OnMsbcProductFound { get; set; }
+    //public EventCallback<GoodsIn.Entities.Product> OnProductFound { get; set; }
+
+    private string ScannerPlaceholder = "Scan, enter product barcode or SKU";
+    private string UserInfoPanelBg = "user-info-panel-info";
+    private string UserInfoPanelIcon = Icons.Material.Filled.Info;
+    private string UserInfoPanelMessage = "Scan product to begin";
+
+    private MsbcItemBarcodesDto? LastScannedItem { get; set; }
+    private int DuplicateProductScan { get; set; } = 1;
+
+    private int DuplicateNoProductsFoundSku { get; set; } = 0;
+    private int DuplicateNoProductsFoundBarcode { get; set; } = 0;
+
+    private bool IsDisabled { get; set; }
+    protected bool NoProductsFound { get; set; }
+    protected bool NoProductsFoundFromSku { get; set; }
+
+    //private Action<string>? _runScanProductHandler;
+
+    protected override void OnInitialized()
+    {
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await ScannerInputRef.FocusAsync();
+        }
+    }
+
+    public async Task ScannerFocusAsync()
+    {
+        try
+        {
+            await ScannerInputRef.FocusAsync();
+            await Task.Yield();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "ScannerInputRef Focus failed");
+        }
+    }
+
+    public async Task ScanEvent(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            IsDisabled = true;
+            StateHasChanged();
+
+            try
+            {
+                await LoadProduct(_cts.Token);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, $"An error occured when scanning a product at {nameof(ScanEvent)}");
+                ScannerInput = string.Empty;
+                IsDisabled = false;
+                await ScannerFocusAsync();
+                await Task.Delay(1);
+            }
+        }
+    }
+
+    public async Task LoadProduct(CancellationToken ct)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(ScannerInput))
+            {
+                IsDisabled = false;
+
+                await ScannerFocusAsync();
+                return;
+            }
+
+            // find by barcode
+            List<MsbcItemBarcodesDto>? productAsList = await _msbcViewService.GetMsbcItemBarcodesByBarcodesAsync([ScannerInput], ct);
+
+            if (!productAsList?.Any() ?? true)
+            {
+                // find by sku
+                productAsList = await _msbcViewService.GetMsbcItemBarcodesBySkusAsync([ScannerInput], ct);
+            }
+
+            if (productAsList?.Any() ?? false)
+            {
+                MsbcItemBarcodesDto product = productAsList.FirstOrDefault()!;
+
+                DuplicateNoProductsFoundSku = 0;
+                DuplicateNoProductsFoundBarcode = 0;
+
+                NoProductsFound = false;
+
+                if (string.Equals(product.SKU, LastScannedItem?.SKU, StringComparison.CurrentCultureIgnoreCase))
+                {
+                    // Increment product count
+                    DuplicateProductScan++;
+                }
+                else
+                {
+                    // Set last scanned item
+                    LastScannedItem = product;
+
+                    // Reset duplicate count
+                    DuplicateProductScan = 1;
+                }
+
+                ScannerInput = string.Empty;
+                IsDisabled = false;
+
+                // Update despatch line information
+                await OnMsbcProductFound.InvokeAsync(product);
+            }
+            else
+            {
+                NoProductsFoundFromSku = !CheckIfBarcode(ScannerInput);
+
+                if (NoProductsFoundFromSku)
+                {
+                    DuplicateNoProductsFoundSku++;
+                    DuplicateNoProductsFoundBarcode = 0;
+                }
+                else
+                {
+                    DuplicateNoProductsFoundBarcode++;
+                    DuplicateNoProductsFoundSku = 0;
+                }
+
+                NoProductsFound = true;
+
+                ScannerInput = string.Empty;
+                IsDisabled = false;
+
+                await ScannerFocusAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "An error occured when scanning a product");
+        }
+    }
+
+    private static bool CheckIfBarcode(string input)
+    {
+        string regexPattern = @"\d{11,13}";
+        Match match = Regex.Match(input, regexPattern);
+
+        if (match.Success)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool CheckIfBarcode(string input, out string? pattern)
+    {
+        string regexPattern = @"\d{11,13}";
+        Match match = Regex.Match(input, regexPattern);
+
+        if (match.Success)
+        {
+            pattern = match.Value;
+            return true;
+        }
+
+        pattern = null;
+        return false;
+    }
+
+    private void OnInputFocus()
+    {
+        UserInfoPanelBg = "user-info-panel-info";
+        UserInfoPanelIcon = Icons.Material.Filled.Info;
+        UserInfoPanelMessage = "Proceed to scan products";
+        ScannerPlaceholder = "Scan, enter product barcode or SKU";
+    }
+
+    private void OnInputBlur()
+    {
+        UserInfoPanelBg = "user-info-panel-warning";
+        UserInfoPanelIcon = Icons.Material.Filled.WarningAmber;
+        UserInfoPanelMessage = "Click into the Scanner Input";
+        ScannerPlaceholder = "Product Scanner Input - Click here before scanning products!";
+    }
+}

@@ -1,0 +1,149 @@
+@using ChuDropship.Extensions
+@using ChuDropship.GoodsIn.BL
+@using ChuDropship.GoodsIn.Entities.Deliveries;
+@inherits BaseCompClass
+
+<head>
+    <link href="css/components/goodsIn.Edit.css" rel="stylesheet" />
+</head>
+
+@if (IsLoading)
+{
+    <p>Loading despatches</p>
+}
+else
+{
+    if (Despatches.Any())
+    {
+        <div class="my-3">
+            @*Style="border-top: 1px solid rgba(0, 0, 0, 0.12) !important;"*@
+            <MudPaper Style="background-color: #FAFAFA; border: none !important" Outlined="true" Elevation="0" Square="true">
+                <div class="py-2 px-4">
+                    <h5>
+                        Deliveries
+                    </h5>
+                </div>
+                <div class="despatch-list py-2 px-4">
+                    <div class="row">
+                        @foreach (DespatchHeader despatch in Despatches)
+                        {
+                            <div class="col-12 col-sm-6 col-md-4 col-lg-3 col-xl-3">
+
+                                <div class="@(!string.IsNullOrWhiteSpace(despatch.ConfSite) ? ((despatch.IsMissing ?? false) ? "despatch-list-item-missing" : "despatch-list-item-success") : "despatch-list-item-warning") white-background despatch-list-item d-block p-3 mb-5 text-center" @onclick="() => OnDespatchClick(despatch.Id)">
+
+                                    @despatch.DespatchRef
+                                    <br />
+
+                                    <div class="mb-2">
+                                        <small>
+                                            Boundary
+                                        </small>
+                                    </div>
+
+                                    <div class="d-flex justify-content-center">
+                                        @if (!string.IsNullOrWhiteSpace(despatch.ConfSite))
+                                        {
+                                            if (despatch.IsMissing ?? false)
+                                            {
+                                                <div class="bg-danger text-white mt-1 p-2">Confirmed by @despatch.ConfWho <br /> <small>@despatch.ConfDateTime?.ToString("g")</small></div>
+                                            }
+                                            else
+                                            {
+                                                <div class="bg-success text-white mt-1 p-2">Confirmed by @despatch.ConfWho <br /> <small>@despatch.ConfDateTime?.ToString("g")</small></div>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <div class="bg-warning mt-1 p-2" style="font-weight:500 !important">To be confirmed <br /> @* <small>From @despatch.GetStoreNameFromPickNumberOrDefault()</small> *@</div>
+                                        }
+                                    </div>
+                                    <div style="margin-top: 6px">
+                                        <small>
+                                            Despatched: @despatch.TranDateTime?.ToShortDateString()
+                                        </small>
+                                        <br />
+                                        <small>
+                                            From @despatch.GetStoreNameFromPickNumberOrDefault()
+                                        </small>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </MudPaper>
+        </div>
+    }
+    else
+    {
+        <p class="text-center mt-5">
+            <em>No despatches to display.</em>
+        </p>
+    }
+}
+
+@code {
+    [Parameter]
+    public EventCallback<List<DespatchHeader>> OnDespatchesLoaded { get; set; }
+
+    [Inject]
+    public IDespatches DespatchService { get; set; } = default!;
+
+    [Inject]
+    public NavigationManager NavigationManager { get; set; } = default!;
+
+    public List<DespatchHeader> Despatches { get; set; } = new List<DespatchHeader>();
+    public Boolean IsLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+
+        IsLoading = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadData()
+    {
+        Despatches = await GetBoundaryDespatchesAsync();
+
+        if (Despatches.Any())
+        {
+            Despatches = Despatches
+            .OrderBy(d => !string.IsNullOrEmpty(d.ConfWho))
+            .ThenByDescending(d => d.TranDateTime)
+            .ToList();
+        }
+
+        await OnDespatchesLoaded.InvokeAsync(Despatches);
+    }
+
+    private async ValueTask<List<DespatchHeader>> GetBoundaryDespatchesAsync()
+    {
+        try
+        {
+            var response = await DespatchService.GetDespatchesByBranchAsync("BOUNDARY", _cts.Token, true, 20);
+
+            if (response?.Any() ?? false)
+            {
+                return response;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"{nameof(GetBoundaryDespatchesAsync)} Errored. {ex.Message}");
+        }
+
+        return new();
+    }
+
+    public void OnDespatchClick(int? despatchId)
+    {
+        if (despatchId is null)
+        {
+            return;
+        }
+
+        NavigationManager.NavigateTo("Goods-in/Boundary/Despatch/" + despatchId);
+    }
+}

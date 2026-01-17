@@ -1,0 +1,79 @@
+@if (DespatchDetails.IsLoadingLines)
+{
+    <p>Loading delivery lines</p>
+}
+else
+{
+    <CascadingValue Name="ProductTableDespatchLines" Value="@DespatchDetails.DespatchLines">
+        <CascadingValue Name="ProductTableCancellationTokenSource" Value="@StopwatchCancellationTokenSource">
+            <ProductTable OnDisableConfirmDeliveryButton="OnSetConfirmDeliveryDisabled" @ref="ProductTableRef"></ProductTable>
+        </CascadingValue>
+    </CascadingValue>
+}
+
+@if (DespatchDetails.HasDespatchLines)
+{
+    <div class="pt-1 text-center">
+        @*<MudChip Label="true" Variant="Variant.Text" Color="Color.Info" Size="Size.Large">Despatch Reference: @DespatchDetails.Despatch?.DespatchRef</MudChip>*@
+        <MudText Typo="Typo.subtitle1">
+            Despatch Reference: @DespatchDetails.Despatch?.DespatchRef
+        </MudText>
+    </div>
+    <div class="d-grid gap-6 mb-3 pb-6 pt-4">
+        <MudButton Class="float-end" Style="border-radius: 0px;" Disabled="DisableConfirmDeliveryButton" Size="Size.Large" OnClick="ConfirmDelivery" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Check" Color="Color.Success">Confirm delivery</MudButton>
+        <MudButton Class="float-end" Style="border-radius: 0px;" Size="Size.Large" OnClick="ReportMissingDelivery" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Warning" EndIcon="@Icons.Material.Filled.Warning" Color="Color.Error">Report delivery as missing</MudButton>
+    </div>
+}
+
+@code {
+    [CascadingParameter]
+    public DespatchDetails DespatchDetails { get; set; } = default!;
+
+    [CascadingParameter(Name = "DespatchDetailsCancellationTokenSource")]
+    public CancellationTokenSource? StopwatchCancellationTokenSource { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OnDisableConfirmDeliveryButton { get; set; }
+
+    public ProductTable? ProductTableRef { get; set; }
+
+    public bool DisableConfirmDeliveryButton { get; set; } = true;
+
+    public async Task ConfirmDelivery()
+    {
+        await DespatchDetails.ConfirmDelivery();
+    }
+
+    public async Task OnSetConfirmDeliveryDisabled(bool b)
+    {
+        DisableConfirmDeliveryButton = b;
+        await OnDisableConfirmDeliveryButton.InvokeAsync(b);
+        await Task.Delay(1);
+    }
+
+    public async Task OnProductScan()
+    {
+        await ProductTableRef?.OnDespatchLineQtyChange(true);
+    }
+
+    public void HandleResetButtonEnable()
+    {
+        ProductTableRef?.SetResetButton();
+    }
+
+    public async Task ReportMissingDelivery()
+    {
+        await DespatchDetails.ReportDeliveryAsMissing();
+    }
+
+    public async Task<bool> SetQtyToZeroForReportMissing()
+    {
+        if (ProductTableRef is not null)
+        {
+            await ProductTableRef.HandleAutoPopulation(true, true);
+            return true;
+        }
+
+        return false;
+    }
+}

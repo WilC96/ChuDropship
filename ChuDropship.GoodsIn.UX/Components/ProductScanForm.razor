@@ -1,0 +1,437 @@
+@using Microsoft.JSInterop
+@using ChuDropship.GoodsIn.BL;
+@using Serilog;
+@using System.Text.RegularExpressions;
+@inherits BaseCompClass
+
+<div class="d-inline-flex w-100 justify-content-between">
+    <div style="width: 90%;">
+        <input class="form-control" placeholder="Scan, enter product barcode or SKU"
+        @bind="@ScannerInput" @bind:event="oninput" @onkeyup="ScanEvent" @ref="ScannerInputRef" disabled="@IsDisabled" />
+    </div>
+    <div style="padding-left:8px">
+        <MudButton Style="border-radius: 0px;" OnClick="@(async () => await LoadProduct(_cts.Token, null))" Variant="Variant.Filled" Color="Color.Dark" Disabled="@IsDisabled">Enter</MudButton>
+    </div>
+</div>
+
+@if (NoProductsFound)
+{
+    @if (NoProductsFoundFromSku)
+    {
+        if (DuplicateNoProductsFoundSku > 1)
+        {
+            <br />
+            <p class="mb-0 mt-1" style="color: #F44336">
+                <span>Still no products found - please ensure you've entered a valid SKU</span>
+            </p>
+        }
+        else
+        {
+            <br />
+            <p class="mb-0 mt-1" style="color: #F44336">
+                <span>No products found - please check the SKU entered</span>
+            </p>
+        }
+    }
+    else
+    {
+        if (DuplicateNoProductsFoundBarcode > 2)
+        {
+            <br />
+            <p class="mb-0 mt-1" style="color: #F44336">
+                <span>This barcode is likely invalid - Please enter the SKU instead</span>
+            </p>
+        }
+        else if (DuplicateNoProductsFoundBarcode > 1)
+        {
+            <br />
+            <p class="mb-0 mt-1" style="color: #F44336">
+                <span>Still no products found - There may be an issue with the barcode</span>
+            </p>
+        }
+        else
+        {
+            <br />
+            <p class="mb-0 mt-1" style="color: #F44336">
+                <span>No products found - Try entering the product SKU instead</span>
+            </p>
+        }
+    }
+}
+
+@if (LastScannedItem != null)
+{
+    if (NoProductsFound)
+    {
+        <p class="mb-0 mt-1">
+            <strong>Last Scanned Item: </strong>
+            <span>@LastScannedItem.ProductName (@LastScannedItem.SKU)</span>
+            @if (DuplicateProductScan > 1)
+            {
+                <span class="ms-2">
+                    X @DuplicateProductScan
+                </span>
+            }
+        </p>
+    }
+    else
+    {
+        <br />
+        <p class="mb-0 mt-1">
+            <strong>Last Scanned Item: </strong>
+            <span>@LastScannedItem.ProductName (@LastScannedItem.SKU)</span>
+            @if (DuplicateProductScan > 1)
+            {
+                <span class="ms-2">
+                    X @DuplicateProductScan
+                </span>
+            }
+        </p>
+    }
+}
+
+@code {
+    private ElementReference ScannerInputRef;
+    private string? ScannerInput;
+
+    [Inject]
+    public IGoodsInProduct _product { get; set; } = default!;
+
+    [Inject]
+    private ProductTableMediatorService? _mediator { get; set; }
+
+    [Parameter]
+    public EventCallback<Entities.Product> OnProductFound { get; set; }
+
+    public Entities.Product? LastScannedItem { get; set; }
+    public int DuplicateProductScan { get; set; } = 1;
+
+    public int DuplicateNoProductsFoundSku { get; set; } = 0;
+    public int DuplicateNoProductsFoundBarcode { get; set; } = 0;
+
+    public bool IsDisabled { get; set; }
+    protected bool NoProductsFound { get; set; }
+    protected bool NoProductsFoundFromSku { get; set; }
+
+    //private readonly SemaphoreSlim OnLoadProductLock = new(1);
+
+    private Action<string>? _runScanProductHandler;
+
+    protected override void OnInitialized()
+    {
+        if (_mediator is not null)
+        {
+            //_mediator.RunScanProduct += async (scannerInput) => await LoadProduct(scannerInput);
+
+            _runScanProductHandler = async (scannerInput) => await LoadProduct(new CancellationToken(), scannerInput);
+            _mediator.RunScanProduct += _runScanProductHandler;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await ScannerInputRef.FocusAsync();
+        }
+    }
+
+    public async Task ScannerFocusAsync()
+    {
+        try
+        {
+            // was this erroring?
+            //await ScannerInputRef.FocusAsync();
+
+            await InvokeAsync(async () => await ScannerInputRef.FocusAsync());
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "ScannerInputRef Focus failed");
+        }
+    }
+
+    public async Task ScanEvent(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            IsDisabled = true;
+
+            // was this erroring?
+            //StateHasChanged();
+
+            await InvokeAsync(StateHasChanged);
+            
+            try
+            {
+                await LoadProduct(_cts.Token);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, $"An error occured when scanning a product at {nameof(ScanEvent)}");
+                ScannerInput = string.Empty;
+                IsDisabled = false;
+                await ScannerFocusAsync();
+                //OnLoadProductLock.Release();
+                await Task.Delay(1);
+            }
+        }
+    }
+
+    public async Task LoadProduct(CancellationToken ct, string? customInput = null)
+    {
+        if (string.IsNullOrWhiteSpace(ScannerInput))
+        {
+            if (IsDisabled)
+            {
+                IsDisabled = false;
+                await InvokeAsync(() => Task.Delay(1));
+            }
+
+            return;
+        }
+
+        if (!IsDisabled)
+        {
+            IsDisabled = true;
+            await Task.Delay(1);
+        }
+
+        //if (!await OnLoadProductLock.WaitAsync(0)) // 0 no point waiting
+        //{
+        //    Log.Warning("LoadProduct hit semaphore 0 - returned immediately");
+        //    return;
+        //}
+
+        if (!string.IsNullOrEmpty(customInput))
+        {
+            ScannerInput = customInput;
+        }
+
+        //if (string.IsNullOrWhiteSpace(ScannerInput))
+        //{
+        //    await Task.Delay(150);
+
+        //    if (IsDisabled)
+        //    {
+        //        IsDisabled = false;
+        //        await Task.Delay(1);
+        //    }
+
+        //    await ScannerFocusAsync();
+        //    await InvokeAsync(StateHasChanged);
+
+        //    return;
+        //}
+        try
+        {
+            Entities.Product? product = await _product.FindProductByBarcode(ScannerInput, ct);
+
+            if (product is null)
+            {
+                product = await _product.FindProductBySku(ScannerInput, ct);
+            }
+
+            //bool isScannerInputBarcode = CheckIfBarcode(ScannerInput, out string? barcode);
+
+            //Entities.Product? product = isScannerInputBarcode ?
+            //    await Product.FindProductByBarcode(barcode!, _cts.Token) : await Product.FindProductBySku(ScannerInput, _cts.Token);
+
+            if (product != null)
+            {
+                DuplicateNoProductsFoundSku = 0;
+                DuplicateNoProductsFoundBarcode = 0;
+
+                NoProductsFound = false;
+
+                if (string.Equals(product.SKU, LastScannedItem?.SKU, StringComparison.CurrentCultureIgnoreCase))
+                {
+                    // Increment product count
+                    DuplicateProductScan++;
+                }
+                else
+                {
+                    // Set last scanned item
+                    LastScannedItem = product;
+
+                    // Reset duplicate count
+                    DuplicateProductScan = 1;
+                }
+
+                // Update despatch line information
+
+                // was this erroring?
+                //await OnProductFound.InvokeAsync(product);
+
+                await InvokeAsync(() => OnProductFound.InvokeAsync(product));
+            }
+            else
+            {
+                NoProductsFoundFromSku = !CheckIfBarcode(ScannerInput);
+
+                if (NoProductsFoundFromSku)
+                {
+                    DuplicateNoProductsFoundSku++;
+                    DuplicateNoProductsFoundBarcode = 0;
+                }
+                else
+                {
+                    DuplicateNoProductsFoundBarcode++;
+                    DuplicateNoProductsFoundSku = 0;
+                }
+
+                NoProductsFound = true;
+            }
+
+
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "An error occured when scanning a product");
+        }
+        finally
+        {
+            //OnLoadProductLock.Release();
+
+            // Reset input field ready for next item
+            ScannerInput = string.Empty;
+            IsDisabled = false;
+        }
+
+        await ScannerFocusAsync();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // The original - Been like this for ages - should change
+    //public async Task LoadProduct(CancellationToken ct, string? customInput = null)
+    //{
+    //    if (!await OnLoadProductLock.WaitAsync(0)) // 0 no point waiting
+    //    {
+    //        return;
+    //    }
+
+    //    if (!string.IsNullOrEmpty(customInput))
+    //    {
+    //        ScannerInput = customInput;
+    //    }
+
+    //    if (string.IsNullOrWhiteSpace(ScannerInput))
+    //    {
+    //        await ScannerFocusAsync();
+    //        return;
+    //    }
+
+    //    try
+    //    {
+    //        Entities.Product? product = await _product.FindProductByBarcode(ScannerInput, ct);
+
+    //        if (product is null)
+    //        {
+    //            product = await _product.FindProductBySku(ScannerInput, ct);
+    //        }
+
+    //        //bool isScannerInputBarcode = CheckIfBarcode(ScannerInput, out string? barcode);
+
+    //        //Entities.Product? product = isScannerInputBarcode ?
+    //        //    await Product.FindProductByBarcode(barcode!, _cts.Token) : await Product.FindProductBySku(ScannerInput, _cts.Token);
+
+    //        if (product != null)
+    //        {
+    //            DuplicateNoProductsFoundSku = 0;
+    //            DuplicateNoProductsFoundBarcode = 0;
+
+    //            NoProductsFound = false;
+
+    //            if (string.Equals(product.SKU, LastScannedItem?.SKU, StringComparison.CurrentCultureIgnoreCase))
+    //            {
+    //                // Increment product count
+    //                DuplicateProductScan++;
+    //            }
+    //            else
+    //            {
+    //                // Set last scanned item
+    //                LastScannedItem = product;
+
+    //                // Reset duplicate count
+    //                DuplicateProductScan = 1;
+    //            }
+
+    //            // Update despatch line information
+    //            await OnProductFound.InvokeAsync(product);
+    //        }
+    //        else
+    //        {
+    //            NoProductsFoundFromSku = !CheckIfBarcode(ScannerInput);
+
+    //            if (NoProductsFoundFromSku)
+    //            {
+    //                DuplicateNoProductsFoundSku++;
+    //                DuplicateNoProductsFoundBarcode = 0;
+    //            }
+    //            else
+    //            {
+    //                DuplicateNoProductsFoundBarcode++;
+    //                DuplicateNoProductsFoundSku = 0;
+    //            }
+
+    //            NoProductsFound = true;
+    //        }
+
+    //        // Reset input field ready for next item
+    //        ScannerInput = string.Empty;
+    //        IsDisabled = false;
+    //        await ScannerFocusAsync();
+
+    //        await InvokeAsync(StateHasChanged);
+    //    }
+    //    catch (Exception ex)
+    //    {
+    //        Log.Error(ex, "An error occured when scanning a product");
+    //    }
+    //    finally
+    //    {
+    //        OnLoadProductLock.Release();
+    //    }
+    //}
+
+    private static bool CheckIfBarcode(string input)
+    {
+        string regexPattern = @"\d{11,13}";
+        Match match = Regex.Match(input, regexPattern);
+
+        if (match.Success)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool CheckIfBarcode(string input, out string? pattern)
+    {
+        string regexPattern = @"\d{11,13}";
+        Match match = Regex.Match(input, regexPattern);
+
+        if (match.Success)
+        {
+            pattern = match.Value;
+            return true;
+        }
+
+        pattern = null;
+        return false;
+    }
+
+    protected virtual void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            if (_mediator is not null && _runScanProductHandler is not null)
+            {
+                _mediator.RunScanProduct -= _runScanProductHandler;
+                _mediator.RunScanProduct += _runScanProductHandler;
+            }
+        }
+    }
+}

@@ -1,0 +1,9 @@
+<MudBreadcrumbs Items="_items"></MudBreadcrumbs>
+
+@code {
+    private List<BreadcrumbItem> _items = new List<BreadcrumbItem>
+    {
+        new BreadcrumbItem("Stock Enquiry", href: "Stock-enquiry/Home", icon: Icons.Material.Filled.ManageSearch),
+        new BreadcrumbItem("Admin", href: null, disabled: true, icon: Icons.Material.Filled.AdminPanelSettings)
+    };
+}

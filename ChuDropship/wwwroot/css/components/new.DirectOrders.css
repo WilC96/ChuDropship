@@ -1,0 +1,142 @@
+﻿.mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters {
+    height: 60px;
+}
+
+    .mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters .mud-table-pagination-display {
+        padding-left: 15px;
+        padding-right: 15px;
+    }
+
+        .mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters .mud-table-pagination-display .mud-table-pagination-caption .mud-table-pagination-information {
+            font-size: 18px;
+        }
+
+        .mud-table .mud-table-pagination .mud-toolbar.mud-toolbar-gutters .mud-table-pagination-display .mud-select .mud-input-control .mud-input .mud-input-slot {
+            font-size: 18px;
+        }
+
+.mud-table-pagination-caption {
+    padding-left: 20px;
+    padding-right: 20px;
+}
+
+    .mud-table-pagination-caption .mud-table-page-number-information {
+        font-size: 18px !important;
+    }
+
+.mud-toolbar .mud-table-pagination-actions {
+    padding-right: 10px;
+}
+
+.chu-table-result-filter .mud-input-control > .mud-input-control-input-container > div.mud-input.mud-input-text {
+    margin-top: 0;
+}
+
+.mud-toolbar {
+    height: 44px;
+}
+
+.mud-table-row:hover {
+    cursor: pointer;
+}
+
+/* Orders search */
+
+.chu-customer-order-search label {
+    display: block;
+    font-weight: normal;
+    margin-bottom: 2px;
+    font-size: 14px;
+    opacity: 0.7;
+}
+
+input[type="text"],
+input[type="number"],
+input[type="date"] {
+    width: 100%;
+    padding: 8px;
+    border-radius: 3px;
+    border: 1px solid #1A1915;
+}
+
+/* Dialog */
+
+.chu-blurry-background-dialog {
+    backdrop-filter: blur(8px);
+}
+
+.direct-order-details-close {
+    padding: 0;
+}
+
+.mud-dialog .mud-dialog-title {
+    padding-right: 24px;
+    padding-left: 24px;
+    padding-top: 8px;
+    padding-bottom: 2px;
+}
+
+.mud-button-group-root.mud-button-group-text-size-large .mud-button-root {
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+/* Info Display */
+
+.main-field-container {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding: 4px 8px 4px 8px;
+}
+
+.custom-icon {
+    flex: 0 0 auto;
+}
+
+.field-container {
+    display: flex;
+    flex-direction: column;
+}
+
+.field {
+    color: rgba(0, 0, 0, 0.6);
+    font-size: 14px;
+}
+
+.value {
+    color: rgba(0, 0, 0, 1);
+    font-size: 16px;
+}
+
+.chu-order-details-sub-header {
+    margin-bottom: 0;
+    font-size: 16px;
+    letter-spacing: 1px;
+    color: rgba(26, 25, 21, 1);
+}
+
+    .chu-order-details-sub-header span {
+        display: inline-block;
+        padding: 5px 10px 5px 10px;
+        border-radius: 5px;
+        background-color: rgba(190, 220, 235, .6);
+        color: #333;
+    }
+
+
+/* Arrow back */
+
+.chu-direct-orders-back {
+    animation: chu-direct-orders-back-appear 0.6s forwards;
+}
+
+@keyframes chu-direct-orders-back-appear {
+    0% {
+        opacity: 0;
+    }
+
+    100% {
+        opacity: 1;
+    }
+}

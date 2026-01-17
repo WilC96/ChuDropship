@@ -1,0 +1,679 @@
+@page "/ISM/Returns/Home"
+
+@using ChuDropship.Direct.BL;
+@using ChuDropship.Extensions
+@using ChuDropship.Extensions.Services
+@using ChuDropship.Generic.UI.DropDowns
+@using ChuDropship.GoodsIn.BL;
+@using ChuDropship.GoodsIn.Entities;
+@using ChuDropship.GoodsIn.Entities.Deliveries;
+@using ChuDropship.GoodsIn.UX.Components;
+@using ChuDropship.ISM.BL.Services;
+@using ChuDropship.ISM.UX.Components;
+@using System.Security.Claims;
+@using ChuDropship.GoodsIn.UX.Components.Deliveries
+@using ChuDropship.GoodsIn.UX.Components.Deliveries.DespatchLines
+@using ChuDropship.Pages.InternalStockMovement.IsmComponents
+@using System.Text.Json
+@using System.Text.Json.Serialization
+@using System.Text
+@using ChuDropship.Pages.InternalStockMovement.IsmReturnsComponents
+@using ChuDropship.SqlDataAccess.MSBC
+@using ChuDropship.SqlDataAccess.StockAdjustments
+@using global::Shared.Model.DTOs.GoodsIn;
+@using global::Shared.Model.DTOs.ISM
+@using global::Shared.Model.DTOs.NewDirect;
+@using global::Shared.Model.Pages.Returns
+@using global::Shared.Model.SSMS.ISM
+@using global::Shared.Model.SSMS.StockAdjustments
+@using global::Shared.StateContainers.Documentation;
+@using global::Shared.StateContainers.UserInfo;
+
+@inherits BaseCompClass
+
+<head>
+    <link href="css/components/internal.Stock.Movement.css" rel="stylesheet" />
+</head>
+
+<div class="page">
+    <main>
+        <div class="d-flex justify-content-between">
+            <MudText Typo="Typo.h4" Style="white-space:nowrap;padding-bottom:5px">
+                Returns
+            </MudText>
+
+            @if (!string.IsNullOrEmpty(_userInfoService.BranchCode) && !string.IsNullOrEmpty(_userInfoService.BranchName))
+            {
+                <MudText Class="pt-2" Typo="Typo.h5" Style="white-space:nowrap;padding-bottom:5px">
+                    Hello, @_userInfoService.BranchName (@_userInfoService.BranchCode)
+                </MudText>
+            }
+            else if (!string.IsNullOrEmpty(_userInfoService.UserName))
+            {
+                <MudText Class="pt-2" Typo="Typo.h5" Style="white-space:nowrap;padding-bottom:5px">
+                    @_userInfoService.UserName
+                </MudText>
+            }
+        </div>
+
+        @if (IsLoading)
+        {
+            <div>
+                <MudProgressLinear Color="Color.Dark" Indeterminate="true" Class="my-7" />
+            </div>
+        }
+        else
+        {
+            <div class="pt-2">
+                <MudPaper Style="background-color: #FAFAFA; border: none !important" Outlined="true" Elevation="0" Square="true">
+                    <div class="py-2 px-4">
+                        @if (ReturnsHeaderLineList?.Where(r => r.StatusId == 1 || r.StatusId == 2).Any() ?? false)
+                        {
+                            <h5>
+                                Displaying most recent 10 Returns.
+                            </h5>
+                        }
+                        else
+                        {
+                            <h5>
+                                Displaying most recent 10 Returns. No existing Returns in progress. Create a new one.
+                            </h5>
+                        }
+                    </div>
+                    <div class="ism-list py-2 px-4">
+                        <div class="row flex-wrap">
+
+                            <div class="col-12 col-sm-6 col-md-4 col-lg-3 col-xl-3 mb-3 d-flex">
+                                <div class="ism-list-item-new white-background ism-list-item d-block pt-3 pb-3 text-center flex-fill d-flex flex-column align-items-center justify-content-center" @onclick="() => OnReturnsCreateNewClickAsync()">
+                                    <h4>Create New</h4>
+                                    <i class="icon ism-create-new">
+                                        <MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Large" />
+                                    </i>
+                                </div>
+                            </div>
+
+                            @if (ReturnsHeaderLineList?.Any() ?? false)
+                            {
+                                foreach (var returns in ReturnsHeaderLineList.GroupBy(h => h.HeaderId)
+                                .Select(g => g.First())
+                                .ToList().OrderByDescending(r => r.HeaderId).Take(10))
+                                {
+                                    <div class="col-12 col-sm-6 col-md-4 col-lg-3 col-xl-3 mb-3">
+
+                                        <div class="@(GetCssClass((int)returns.StatusId!)) white-background ism-list-item d-block pt-3 pb-3 ism-text-center" @onclick="() => OnReturnsClickAsync(returns)">
+
+                                            @{
+                                                var statusText = returns.StatusId switch
+                                                {
+                                                    1 => "Draft",
+                                                    2 => "Submitted",
+                                                    3 => "Processed",
+                                                    4 => "Error",
+                                                    _ => "Processed"
+                                                };
+
+                                                var idText = returns.HeaderId > 0 ? $"(RETURNS{returns.HeaderId.ToString()!.PadLeft(7, '0')})" : "";
+                                            }
+
+                                            <h6>@statusText @idText</h6>
+
+                                            <div class="mb-1">
+                                                <small>
+                                                    @($"Created {returns.Created}")
+                                                </small>
+                                            </div>
+
+                                            <div class="mb-1">
+                                                @if (!string.IsNullOrEmpty(returns.Description))
+                                                {
+                                                    <small>
+                                                        @($"{returns.Description}")
+                                                    </small>
+                                                }
+                                                else
+                                                {
+                                                    <small>
+                                                        No description set
+                                                    </small>
+                                                }
+                                            </div>
+
+                                            <div class="d-flex justify-content-center">
+                                                <div class="@(GetReturnsTotalsCssClass((int)returns.StatusId!)) mt-1 p-2 mx-2">
+                                                    <span class="bold-black">Total Lines</span>
+                                                    <br />
+                                                    <small>@returns!.TotalLines</small>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            }
+
+                            <div class="mt-4 mb-3">
+                                <h5>
+                                    All Returns
+                                </h5>
+                            </div>
+
+                            <MudTable Items="@ReturnsHeaderLineList"
+                                      Class="head-office-ism-table"
+                                      Dense="true"
+                                      Square="true"
+                                      RowsPerPage="100"
+                                      FixedHeader="true"
+                                      Height="calc(100vh - 180px)"
+                                      Bordered="true"
+                                      Hover="true"
+                                      ReadOnly="true"
+                                      SortLabel="Sort By"
+                                      Striped="true"
+                                      Filter="new Func<ReturnsHeaderAndLinesForView, bool>(FilterFunc)"
+                                      OnRowClick="RowClickEvent"
+                                      RowStyleFunc="RowStyleFunc"
+                                      T="ReturnsHeaderAndLinesForView">
+                                <ToolBarContent>
+                                    <MudText Typo="Typo.h6">
+                                        @if (ToggleLinesSearch)
+                                        {
+                                            <MudText Typo="Typo.h6">
+                                                All Lines (@ReturnsHeaderLineList?.Count())
+                                            </MudText>
+                                        }
+                                        else
+                                        {
+                                            <MudText Typo="Typo.h6">
+                                                All Returns (@ReturnsHeaderLineList?.Count())
+                                            </MudText>
+                                        }
+                                    </MudText>
+                                    <MudSpacer />
+                                    <div>
+                                        <MudSwitch Value="@ToggleLinesSearch" ValueChanged="(bool b) => ToggleTableViewChanged(b)" ThumbIcon="@(ToggleLinesSearch==true ? Icons.Material.Filled.ViewHeadline : Icons.Material.Filled.CheckBoxOutlineBlank)" ThumbIconColor="@(ToggleLinesSearch==true ? Color.Success : Color.Error)">@(ToggleLinesSearch ? "Lines" : "Header")</MudSwitch>
+                                    </div>
+                                    <MudSpacer />
+                                    <MudTextField @bind-Value="@FilterResultsString"
+                                                  Immediate="true"
+                                                  Placeholder="Filter Results"
+                                                  Adornment="Adornment.Start"
+                                                  AdornmentIcon="@Icons.Material.Filled.Search"
+                                                  IconSize="Size.Medium"
+                                                  Class="mt-0 pt-0"></MudTextField>
+                                    <MudSpacer />
+                                    <div class="chu-table-status-select">
+                                        <CascadingValue Name="ChuOnSelectedPickListSelectFrom" Value="ReturnsStatusSelectFrom">
+                                            <CascadingValue Name="ChuOnSelectedPickListPlaceHolder" Value="@("Select Status")">
+                                                <ChuOnSelectedPickList OnSelected="HandleOnTableStatusSelected"></ChuOnSelectedPickList>
+                                            </CascadingValue>
+                                        </CascadingValue>
+                                    </div>
+                                </ToolBarContent>
+                                <ColGroup>
+                                    <col style="width:1%" />
+                                    <col style="width:1%" />
+                                </ColGroup>
+                                <HeaderContent>
+                                    <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel InitialDirection="SortDirection.Descending" SortBy="new Func<ReturnsHeaderAndLinesForView, object>(x=>x.HeaderId!)">Header Id</MudTableSortLabel></MudTh>
+                                    <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<ReturnsHeaderAndLinesForView, object>(x=>x.StatusId ?? 0)">Status</MudTableSortLabel></MudTh>
+                                    <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<ReturnsHeaderAndLinesForView, object>(x=>x.Created)">Created</MudTableSortLabel></MudTh>
+
+                                    @if (ToggleLinesSearch)
+                                    {
+                                        <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<ReturnsHeaderAndLinesForView, object>(x=>x.Sku ?? string.Empty)">Sku</MudTableSortLabel></MudTh>
+                                        <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<ReturnsHeaderAndLinesForView, object>(x=>x.BinCode ?? string.Empty)">Bin</MudTableSortLabel></MudTh>
+                                        <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<ReturnsHeaderAndLinesForView, object>(x=>x.LineNote ?? string.Empty)">L-Note</MudTableSortLabel></MudTh>
+                                    }
+                                    else
+                                    {
+                                        <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<ReturnsHeaderAndLinesForView, object>(x=>x.Description ?? string.Empty)">Description</MudTableSortLabel></MudTh>
+                                        <MudTh id="mud-table-toolbar-headers"><MudTableSortLabel SortBy="new Func<ReturnsHeaderAndLinesForView, object>(x=>x.TotalLines ?? 0)">Lines</MudTableSortLabel></MudTh>
+                                    }
+                                </HeaderContent>
+                                <RowTemplate>
+                                    <MudTd>
+                                        @($"RETURNS{context!.HeaderId.ToString()?.PadLeft(7, '0')}")
+                                    </MudTd>
+                                    @{
+                                        var statusText = context.StatusId switch
+                                        {
+                                            1 => "Draft",
+                                            2 => "Submitted",
+                                            3 => "Processed",
+                                            4 => "Error",
+                                            _ => "Processed"
+                                        };
+                                    }
+                                    <MudTd>
+                                        @statusText
+                                    </MudTd>
+                                    <MudTd>
+                                        @context.Created
+                                    </MudTd>
+                                    @if (ToggleLinesSearch)
+                                    {
+
+                                        string? productDesc = context.Sku ?? string.Empty;
+
+                                        if (!string.IsNullOrEmpty(context.Sku) && (ReturnsLineDescMapping?.TryGetValue(context.Sku, out var desc) ?? false))
+                                        {
+                                            productDesc = $"{context.Sku} - {desc}";
+                                        }
+
+                                        <MudTd>
+                                            @(ChuDropshipStringHelper.TruncateStringInclCutWords(productDesc, 60))
+                                        </MudTd>
+                                        <MudTd>
+                                            @(context.BinCode ?? "")
+                                        </MudTd>
+                                        <MudTd>
+                                            @(context.LineNote ?? "")
+                                        </MudTd>
+                                    }
+                                    else
+                                    {
+                                        <MudTd>
+                                            @(context.Description ?? "")
+                                        </MudTd>
+                                        <MudTd>
+                                            @(context.TotalLines.ToString() ?? "")
+                                        </MudTd>
+                                    }
+                                </RowTemplate>
+                                <PagerContent>
+                                    <MudTablePager />
+                                </PagerContent>
+                            </MudTable>
+                        </div>
+                    </div>
+                </MudPaper>
+            </div>
+        }
+    </main>
+</div>
+
+
+@code {
+    [Inject]
+    private IJSRuntime _js { get; set; } = default!;
+
+    [Inject]
+    private ISnackbar _snackbar { get; set; } = default!;
+
+    [Inject]
+    private IDialogService _dialogService { get; set; } = default!;
+
+    [Inject]
+    private NavigationManager _navigationManager { get; set; } = default!;
+
+    [Inject]
+    private UserInfoStateService _userInfoService { get; set; } = default!;
+
+    [Inject]
+    private IIsmFactoryService _ismFactoryService { get; set; } = default!;
+
+    [Inject]
+    private IReadOnlyStockAdjustmentsRepo _readOnlyReturnsRepo { get; set; } = default!;
+
+    [Inject]
+    private IWriteOnlyStockAdjustmentsRepo _writeOnlyReturnsRepo { get; set; } = default!;
+
+    [Inject]
+    private IMsbcViewService _msbcViewService { get; set; } = default!;
+
+    [Inject]
+    private IEmailer _emailer { get; set; } = default!;
+
+    private bool IsLoading { get; set; } = true;
+
+    private List<ReturnsHeaderAndLinesForView>? ReturnsHeaderLineList { get; set; } = null;
+    private List<ReturnsHeaderAndLinesForView>? ReturnsHeaderLineListCache { get; set; } = null;
+    private Dictionary<string, string>? ReturnsLineDescMapping { get; set; } = null;
+
+    private string FilterResultsString = "";
+    private bool ToggleLinesSearch { get; set; } = false;
+
+    private List<string>? ReturnsStatusSelectFrom { get; set; } = null;
+    private string? SelectedReturnsStatus { get; set; }
+
+    private string GetCssClass(int statusId)
+    {
+        return statusId switch
+        {
+            1 => "ism-list-item-in-progress",
+            2 => "ism-list-item-submitted",
+            3 => "ism-list-item-confirmed",
+            4 => "ism-list-item-errored",
+            _ => "ism-list-item-new",
+        };
+    }
+
+    private string GetReturnsTotalsCssClass(int statusId)
+    {
+        return statusId switch
+        {
+            1 => "user-info-panel-in-progress",
+            2 => "user-info-panel-submitted",
+            3 => "user-info-panel-confirmed",
+            4 => "user-info-panel-error",
+            _ => "user-info-panel-new",
+        };
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await TryGetReturnHeadersAsync();
+            ReturnsStatusSelectFrom = Enum.GetNames(typeof(StockAdjustmentsStatus)).Prepend("All").ToList();
+        }
+        catch (OperationCanceledException ex)
+        {
+            Log.Error($"Returns page {nameof(OnInitializedAsync)} Operation Cancelled. {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Returns page {nameof(OnInitializedAsync)} Errored. {ex.Message}");
+        }
+
+        IsLoading = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        //https://localhost:7217/ISM/Home?id=3
+        if (firstRender)
+        {
+            try
+            {
+                var uri = _navigationManager.ToAbsoluteUri(_navigationManager.Uri);
+
+                var hasQueryParam = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).TryGetValue("id", out var idString);
+
+                if (hasQueryParam && int.TryParse(idString, out var id))
+                {
+                    await DisplayProcessedReturnsByQueryAsync(id);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Failed to open ISM dialog via header id");
+                _snackbar.Add("Oops, couldn't open the ISM summary. Please try again via the ISM page.", Severity.Warning);
+            }
+        }
+    }
+
+    private async Task TryGetReturnHeadersAsync()
+    {
+        ReturnsHeaderLineList ??= new();
+        ReturnsHeaderLineList.Clear();
+
+        ReturnsHeaderLineListCache ??= new();
+        ReturnsHeaderLineListCache.Clear();
+
+        ReturnsLineDescMapping ??= new();
+        ReturnsLineDescMapping.Clear();
+
+        var allReturnHeadersResponse = await _readOnlyReturnsRepo.SelectStockAdjustmentsHeadersListAsync(_cts.Token, typeId: StockAdjustmentsType.Returns);
+
+        var returnsLines = await _readOnlyReturnsRepo.SelectStockAdjustmentsLinesListAsync(_cts.Token);
+
+        var allLinesSkus = new HashSet<string>();
+
+        if (allReturnHeadersResponse?.Any() ?? false)
+        {
+            // populate return headers list
+            foreach (StockAdjustmentHeaderDto returnsHeader in allReturnHeadersResponse)
+            {
+                var correspondingReturnsLines = returnsLines?.Where(l => l.HeaderId.HasValue && l.HeaderId.Value == returnsHeader.Id).ToList();
+
+                //ReturnsHeaderList.Add(_ismFactoryService.MapStockAdjustmentHeaderDtoToReturnHeaderModel(returnsHeader, correspondingReturnsLines?.Count));
+
+                // populate return header lines model for table view
+                if (correspondingReturnsLines?.Any() ?? false)
+                {
+                    foreach (StockAdjustmentLineDto returnsLine in correspondingReturnsLines)
+                    {
+                        if (!string.IsNullOrEmpty(returnsLine?.SKU))
+                        {
+                            allLinesSkus.Add(returnsLine.SKU);
+                        }
+
+                        ReturnsHeaderLineListCache.Add(_ismFactoryService.MapStockAdjustmentHeaderAndLineDtoToReturnHeaderLinesModel(returnsHeader, returnsLine, correspondingReturnsLines?.Count));
+                    }
+                }
+            }
+
+            var linesInfo = await _msbcViewService.GetMsbcItemBarcodesBySkusAsync(allLinesSkus.ToList(), _cts.Token);
+
+            ReturnsLineDescMapping = linesInfo?
+                .Where(x => !string.IsNullOrEmpty(x.SKU))
+                .GroupBy(x => x.SKU!)
+                .ToDictionary(g => g.Key, g => g.First().Description ?? string.Empty);
+        }
+
+        PopulateReturnsHeaderLineList();
+
+        // var skuListParam = ReturnsLineList?.Where(l => l is not null).Select(l => l.SKU!).ToList();
+
+        // if (skuListParam?.Any() ?? false)
+        // {
+        //     var linesInfo = await _msbcViewService.GetMsbcItemBarcodesBySkusAsync(skuListParam, _cts.Token);
+        // }
+    }
+
+    public async Task OnReturnsCreateNewClickAsync()
+    {
+        var newHeaderResponse = await _writeOnlyReturnsRepo.UpsertStockAdjustmentsHeaderAsync(
+                _cts.Token,
+                statusId: StockAdjustmentsStatus.Draft,
+                typeId: StockAdjustmentsType.Returns,
+                createdBy: _userInfoService.IsBranch ? $"{_userInfoService.BranchName}({_userInfoService.BranchCode})" : $"{_userInfoService.UserName}");
+
+        if (newHeaderResponse is not null)
+        {
+            _navigationManager.NavigateTo("ISM/Returns/Form/" + newHeaderResponse.Id);
+        }
+        else
+        {
+            _snackbar.Add("New ISM not created. Please try again.", Severity.Warning);
+        }
+    }
+
+    public async Task OnReturnsClickAsync(ReturnsHeaderAndLinesForView? returnsHeader)
+    {
+        if (returnsHeader is null)
+        {
+            _snackbar.Add("Oops, something went wrong! Please try again.", Severity.Error);
+            return;
+        }
+
+        if (returnsHeader?.StatusId >= 2)
+        {
+            await DisplayProcessedReturnsAsync(returnsHeader);
+            return;
+        }
+
+        _navigationManager.NavigateTo("ISM/Returns/Form/" + returnsHeader!.HeaderId);
+    }
+
+    // MY TABLE LOGIC
+
+    private async Task RowClickEvent(TableRowClickEventArgs<ReturnsHeaderAndLinesForView> tableRowClickEventArgs)
+    {
+        var returnsHeader = tableRowClickEventArgs.Item;
+
+        if (returnsHeader is null)
+        {
+            _snackbar.Add("Oops, something went wrong! Please try again.", Severity.Error);
+            return;
+        }
+
+        if (returnsHeader?.StatusId >= 2)
+        {
+            await DisplayProcessedReturnsAsync(returnsHeader);
+            return;
+        }
+
+        _navigationManager.NavigateTo("ISM/Returns/Form/" + returnsHeader!.HeaderId);
+    }
+
+    private bool FilterFunc(ReturnsHeaderAndLinesForView element) => FilterFuncSearch(element, FilterResultsString);
+
+    private bool FilterFuncSearch(ReturnsHeaderAndLinesForView element, string filterResults)
+    {
+        try
+        {
+            string returnsId = $"RETURNS{element.HeaderId.ToString()!.PadLeft(7, '0')}";
+
+            // Check if a specific status is selected (not All or null/empty)
+            bool statusFilterApplied = !string.IsNullOrEmpty(SelectedReturnsStatus)
+                && !SelectedReturnsStatus.Equals("All", StringComparison.OrdinalIgnoreCase);
+
+            // Match status if specified
+            bool matchingStatusSearch = false;
+            if (statusFilterApplied)
+            {
+                if (Enum.TryParse<StockAdjustmentsStatus>(SelectedReturnsStatus, true, out var parsedStatus))
+                {
+                    int statusId = (int)parsedStatus;
+                    matchingStatusSearch = element.StatusId == statusId;
+                }
+            }
+            else
+            {
+                // If no status is selected, we consider all statuses as matching
+                matchingStatusSearch = true;
+            }
+
+            // Check if search term matches any of the fields, but only if the status matches or no status is specified
+            if (matchingStatusSearch)
+            {
+                if (returnsId.Contains(filterResults, StringComparison.OrdinalIgnoreCase) ||
+                (element.PostingDate.ToString()?.Contains(filterResults, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                element.Created.ToString().Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                if (ToggleLinesSearch)
+                {
+                    if ((element.Description?.Contains(filterResults, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (element.Reference?.Contains(filterResults, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (element.Sku?.Contains(filterResults, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (element.BinCode?.Contains(filterResults, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (element.LineNote?.Contains(filterResults, StringComparison.OrdinalIgnoreCase) ?? false))
+                    {
+                        return true;
+                    }
+                }
+                else
+                {
+                    if ((element.Description?.Contains(filterResults, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (element.Reference?.Contains(filterResults, StringComparison.OrdinalIgnoreCase) ?? false))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private void ToggleTableViewChanged(bool b)
+    {
+        ToggleLinesSearch = b;
+        PopulateReturnsHeaderLineList();
+
+        FilterResultsString = string.Empty;
+    }
+
+    private string? RowStyleFunc(ReturnsHeaderAndLinesForView ism, int index)
+    {
+        return GetBackgroundColourByStatus(ism.StatusId ?? 0);
+    }
+
+    private string GetBackgroundColourByStatus(int statusId)
+    {
+        return statusId switch
+        {
+            1 => "background-color: rgba(255, 193, 7, 0.2)",
+            2 => "background-color: rgba(0, 123, 255, 0.2)",
+            3 => "background-color: rgba(0, 128, 0, 0.2)",
+            4 => "background-color: rgba(220, 53, 69, 0.2)",
+            _ => "background-color: rgba(0, 128, 0, 0.2)"
+        };
+    }
+
+    private async Task DisplayProcessedReturnsAsync(ReturnsHeaderAndLinesForView returnsHeaderLine)
+    {
+        var modalParams = new DialogParameters();
+        modalParams.Add("CurrentReturnsHeader", _ismFactoryService.MapStockAdjustmentHeaderLinesToReturnHeaderModel(returnsHeaderLine));
+
+        await DisplayProcessedReturnsAsync(modalParams);
+    }
+
+    private async Task DisplayProcessedReturnsAsync(DialogParameters modalParams)
+    {
+        var modalOptions = new DialogOptions()
+            {
+                MaxWidth = MaxWidth.False,
+                BackgroundClass = "chu-blurry-background-dialog"
+            };
+
+        await _dialogService!.ShowAsync<ReturnsProcessedDetailsDialog>("Returns Details", modalParams, modalOptions);
+    }
+
+    private void PopulateReturnsHeaderLineList()
+    {
+        if (ToggleLinesSearch)
+        {
+            ReturnsHeaderLineList = ReturnsHeaderLineListCache;
+        }
+        else
+        {
+            ReturnsHeaderLineList = ReturnsHeaderLineListCache?
+                .GroupBy(h => h.HeaderId)
+                .Select(g => g.First())
+                .ToList();
+        }
+    }
+
+    private void HandleOnTableStatusSelected(string? selectedStatus) => SelectedReturnsStatus = selectedStatus;
+
+    private async Task DisplayProcessedReturnsByQueryAsync(int id)
+    {
+        var returnsHeaderResponse = await _readOnlyReturnsRepo.SelectStockAdjustmentsHeadersListAsync(_cts.Token, id: id);
+
+        if (!returnsHeaderResponse?.Any() ?? true)
+        {
+            _snackbar.Add("Oops - Something went wrong!", Severity.Warning);
+            return;
+        }
+
+        var returnsHeader = _ismFactoryService.MapStockAdjustmentHeaderDtoToReturnHeaderModel(returnsHeaderResponse!.FirstOrDefault()!, null);
+
+        if (returnsHeader?.StatusId >= 3)
+        {
+            var modalParams = new DialogParameters();
+            modalParams.Add("CurrentReturnsHeader", returnsHeader);
+
+            var modalOptions = new DialogOptions()
+                {
+                    MaxWidth = MaxWidth.False,
+                    BackgroundClass = "chu-blurry-background-dialog"
+                };
+
+            await _dialogService!.ShowAsync<ReturnsProcessedDetailsDialog>("Returns Details", modalParams, modalOptions);
+        }
+        else
+        {
+            _snackbar.Add("Cannot view readonly details of Returns in process", Severity.Info);
+        }
+    }
+}

@@ -1,0 +1,519 @@
+@page "/Goods-in/Home"
+
+@using ChuDropship.GoodsIn.BL;
+@using ChuDropship.GoodsIn.Entities;
+@using ChuDropship.GoodsIn.Entities.Deliveries;
+@using ChuDropship.GoodsIn.UX.Components
+@using System.Security.Claims;
+@using ChuDropship.GoodsIn.UX.Components.Deliveries
+@using ChuDropship.GoodsIn.UX.Components.Deliveries.DespatchLines
+@using global::Shared.Model.DTOs.GoodsIn;
+@using global::Shared.StateContainers.Documentation;
+
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject ISnackbar Snackbar
+
+@inherits BaseCompClass
+
+<head>
+    <link href="css/components/goodsIn.Edit.css" rel="stylesheet" />
+</head>
+
+<PageTitle>Chu Dropship - Retail Delivery Checker</PageTitle>
+
+<div class="page">
+    <main>
+        @if (ShowWrongBrowserMessage)
+        {
+            <p>You're using the wrong internet browser. Please use Microsoft Edge.</p>
+
+            <p>
+                <img src="@EdgeIcon" width="500" height="61" />
+            </p>
+
+        }
+        else
+        {
+            <div class="row">
+                <div class="col-auto">
+                    <MudText Typo="Typo.h4" Style="white-space:nowrap;padding-bottom:5px">
+                        Retail Delivery Checker
+                    </MudText>
+                </div>
+                <div class="col-auto">
+                    <AuthorizeView Policy="IsMarketplaceExecUser">
+                        @* <NavLink href="Goods-in/Boundary" Class="btn btn-info">Boundary</NavLink> *@
+
+                        <MudButton Class="rounded-0 mx-2"
+                                   Style="height: width: 100%;"
+                                   Size="Size.Medium"
+                                   OnClick="GoToBoundaryHomeAsync"
+                                   EndIcon="@Icons.Material.Filled.ChevronRight"
+                                   Variant="Variant.Filled"
+                                   Color="Color.Dark">Boundary</MudButton>
+                    </AuthorizeView>
+                    <AuthorizeView Policy="IsSystemsUser">
+                        @* <NavLink href="admin" Class="btn btn-danger">Admin</NavLink> *@
+                        <MudButton Class="rounded-0 mx-2"
+                                   Style="height: width: 100%;"
+                                   Size="Size.Medium"
+                                   OnClick="GoToGoodsInAdminAsync"
+                                   EndIcon="@Icons.Material.Filled.ChevronRight"
+                                   Variant="Variant.Filled"
+                                   Color="Color.Error">Admin</MudButton>
+                    </AuthorizeView>
+                </div>
+            </div>
+
+            <div style="padding-top:13px">
+                @if (!IsBranchStore)
+                {
+                    @if (IsLoading)
+                    {
+                        <div>
+                            <MudProgressLinear Color="Color.Dark" Indeterminate="true" Class="my-7" />
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="row">
+                            <div class="my-5 d-none d-md-block col-lg-12 col-xl-6">
+                                <MudPaper Outlined="true" Square="true">
+                                    <div class="d-flex align-items-center py-2 px-4">
+                                        <h5>
+                                            Deliveries overview @(Branch is not null ? $"for {Branch.Name}" : "")
+                                        </h5>
+                                        @if (Branch == null && !IsBranchStore)
+                                        {
+                                            <p class="ml-auto" style="margin-bottom:0 !important">
+                                                Select segment or store for more details
+                                            </p>
+                                        }
+                                        @if (Branch is not null)
+                                        {
+                                            <a @onclick="SetBranchNull" class="ml-3" style="margin: 0; cursor: pointer; padding-bottom: 5px;">
+                                                <MudIcon Icon="@Icons.Material.Filled.ArrowBack" Style="color: black" />
+                                            </a>
+                                        }
+
+                                        @if (ShowDivMinimizedButton)
+                                        {
+                                            <a class="ml-auto" @onclick="ToggleDivSize" style="padding: 0; border: none; background: none; cursor: pointer;">
+                                                <MudIcon Icon="@(IsDivMinimized ? Icons.Material.Filled.ExpandMore : Icons.Material.Filled.ExpandLess)" Style="color: black" />
+                                            </a>
+                                        }
+
+                                    </div>
+                                    <div class="py-1 px-1" style="max-height: @(IsDivMinimized ? "255px" : "none"); overflow-y: auto;">
+                                        @if (!PieIsLoading)
+                                        {
+                                            <div class="col-12">
+                                                <MudChart ChartType="ChartType.Donut"
+                                                          SelectedIndexChanged="HandleSelectedIndexChanged"
+                                                          LegendPosition="Position.Right"
+                                                          Width="250px" Height="250px"
+                                                          InputData="@PieData"
+                                                          InputLabels="@PieLabels">
+                                                    <CustomGraphics>
+                                                        <text class="donut-inner-text" x="42%" y="40%" fill="black" font-family="Helvetica" font-size="2.3">
+                                                            <tspan x="42%" dy="0">@(PieBranchesCount is not null ? "Branches" : "")</tspan>
+                                                            <tspan x="42%" dy="1.1em">@(PieBranchesCount is not null ? "With" : "")</tspan>
+                                                        </text>
+                                                        <text class="donut-inner-text" x="32%" y="42%" dominant-baseline="middle" text-anchor="middle" fill="black" font-family="Helvetica" font-size="5.4">
+                                                            @(PieBranchesCount is not null ? PieBranchesCount.ToString() : "")
+                                                        </text>
+
+                                                        <text class="donut-inner-text" x="42%" y="58%" fill="black" font-family="Helvetica" font-size="2.3">
+                                                            <tspan x="42%" dy="0">Unconfirmed</tspan>
+                                                            <tspan x="42%" dy="1.1em">Deliveries</tspan>
+                                                        </text>
+                                                        <text class="donut-inner-text" x="32%" y="60%" dominant-baseline="middle" text-anchor="middle" fill="black" font-family="Helvetica" font-size="5.4">
+                                                            @(PieTotalDeliveriesCount is not null ? PieTotalDeliveriesCount.ToString() : "N/A")
+                                                        </text>
+                                                    </CustomGraphics>
+                                                </MudChart>
+                                            </div>
+                                        }
+                                    </div>
+                                </MudPaper>
+                            </div>
+                            <div class="my-5 col-12 col-md-7 col-lg-7 col-xl-4">
+
+                                <MudPaper Outlined="true" Square="true" Class="py-2 px-4">
+                                    <h5>
+                                        Despatch finder @(Branch != null && IsBranchStore ? $"for {Branch.Name}" : "")
+                                    </h5>
+
+                                    <p class="pt-2">
+                                        <MudText Typo="Typo.body2" Style="white-space: nowrap">
+                                            Search by Despatch Ref:
+                                        </MudText>
+                                    </p>
+
+                                    <div class="d-flex flex-row mb-2">
+                                        <div class="col-md-auto flex-grow-1">
+                                            <EditForm Model="@DespatchRefModel" OnValidSubmit="ViewDespatch">
+                                                <div class="d-flex flex-row">
+
+                                                    <div class="col-md-auto flex-grow-1 mr-4">
+
+                                                        <div style="position: relative;">
+                                                            <MudTextField @bind-Value="DespatchRefModel.DespatchRef"
+                                                                          Variant="Variant.Outlined"
+                                                                          Placeholder="DS123456" />
+                                                            @if (IsErrorState)
+                                                            {
+                                                                <div style="position: absolute; bottom: -23px; left: 0; padding-left: 5px; white-space: nowrap;">
+                                                                    <MudText Color="Color.Error" Typo="Typo.caption">The despatch reference is required</MudText>
+                                                                </div>
+                                                            }
+                                                        </div>
+                                                    </div>
+
+                                                    <div class="col-md-auto">
+                                                        <MudButton Class="rounded-0"
+                                                                   Style="height: 56px; min-width:125px; width: 100%;"
+                                                                   ButtonType="ButtonType.Submit"
+                                                                   Size="Size.Large"
+                                                                   Variant="Variant.Filled"
+                                                                   StartIcon="@Icons.Material.Filled.FileDownload"
+                                                                   Color="Color.Dark">Load</MudButton>
+                                                    </div>
+                                                </div>
+                                            </EditForm>
+                                        </div>
+                                    </div>
+
+
+                                    <div style="padding-top:10px">
+                                        <p>
+                                            <MudText Typo="Typo.body2" Style="white-space: nowrap; padding-top: 15px;">
+                                                See latest 10 deliveries by Branch:
+                                            </MudText>
+                                        </p>
+                                    </div>
+
+                                    <div class="d-flex flex-row mb-2">
+                                        <div class="col-md-auto flex-grow-1 mr-4" style="overflow: hidden; text-overflow: ellipsis">
+                                            <CascadingValue Name="Branch" Value="@Branch">
+                                                <BranchSelector OnBranchSelected="SetBranch" IsReadOnly="@IsBranchStore" @ref="BranchSelectorRef"></BranchSelector>
+                                            </CascadingValue>
+                                        </div>
+
+                                        <div class="col-md-auto">
+                                            <MudButton Class="rounded-0"
+                                                       Style="height: 56px; min-width:125px; width: 100%;"
+                                                       Size="Size.Large"
+                                                       OnClick="SetBranchNull"
+                                                       Variant="Variant.Filled"
+                                                       Color="Color.Dark">Show All</MudButton>
+                                        </div>
+                                    </div>
+                                </MudPaper>
+                            </div>
+                            <div class="my-5 col-12 col-md-5 col-lg-5 col-xl-2">
+                                <RecentDespatchList IsBranchUser="@IsBranchStore"></RecentDespatchList>
+                            </div>
+                        </div>
+                    }
+                }
+                else
+                {
+                    @if (IsLoading)
+                    {
+                        <p class="text-center">
+                            Loading data...
+                        </p>
+                    }
+                    else
+                    {
+                        @if (IsBranchStore)
+                        {
+                            <div class="row">
+                                <div class="my-5 col-12 col-md-6 col-lg-8">
+                                    <MudPaper Outlined="true" Square="true">
+                                        <div class="py-2 px-4">
+                                            <h5>
+                                                Despatch finder @(Branch != null ? $"for {Branch.Name}" : "")
+                                            </h5>
+                                        </div>
+                                        <div class="py-2 px-4">
+                                            <p>
+                                                <MudText Typo="Typo.body2" Style="white-space:nowrap">
+                                                    Search by Despatch Ref:
+                                                </MudText>
+                                            </p>
+
+                                            <div class="row g-3 align-items-center mb-2" style="padding-top: 15px">
+                                                <div class="col-auto">
+                                                    <EditForm Model="@DespatchRefModel" OnValidSubmit="ViewDespatch">
+                                                        <div class="row g-3 align-items-center mb-2">
+                                                            <div class="col-auto mr-2" style="position: relative; margin-right:10px !important; padding-right:calc(var(--bs-gutter-x) * .5)">
+                                                                <MudTextField @bind-Value="DespatchRefModel.DespatchRef"
+                                                                              Variant="Variant.Outlined"
+                                                                              Placeholder="DS123456" />
+                                                                @if (IsErrorState)
+                                                                {
+                                                                    <div style="position: absolute; bottom: -25px; left: 0; padding-left:calc(var(--bs-gutter-x) * .5);">
+                                                                        <MudText Color="Color.Error" Typo="Typo.caption">The despatch reference is required</MudText>
+                                                                    </div>
+                                                                }
+                                                            </div>
+
+                                                            <div class="col-auto" style="padding-left:calc(var(--bs-gutter-x) * .5); padding-right:calc(var(--bs-gutter-x) * .5)">
+                                                                <div style="margin-top: 6px !important;">
+                                                                    <MudButton Class="rounded-0"
+                                                                               Style="height: 56px; width:125px;"
+                                                                               ButtonType="ButtonType.Submit"
+                                                                               Size="Size.Large"
+                                                                               Variant="Variant.Filled"
+                                                                               StartIcon="@Icons.Material.Filled.FileDownload"
+                                                                               Color="Color.Dark">Load</MudButton>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </EditForm>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </MudPaper>
+                                </div>
+                                <div class="my-5 col-12 col-md-6 col-lg-4">
+                                    <RecentDespatchList IsBranchUser="@IsBranchStore"></RecentDespatchList>
+                                </div>
+                            </div>
+                        }
+                    }
+                }
+                @if (!LoadingDespatchList)
+                {
+                    <CascadingValue Name="MasterBranch" Value="@Branch">
+                        <CascadingValue Name="PreLoadedDespatches" Value="@Despatches">
+                            <DespatchList OnDespatchesLoaded="DisplayDespatchOverview"></DespatchList>
+                        </CascadingValue>
+                    </CascadingValue>
+                }
+                else
+                {
+                    <p>Loading delivery list...</p>
+                }
+            </div>
+        }
+    </main>
+    <BlazoredToasts />
+</div>
+
+
+@code {
+    private string EdgeIcon = "images/UseEdgeImage.jpg";
+    public string BrowserAgent { get; set; } = "looking..";
+    public Boolean ShowWrongBrowserMessage { get; set; }
+
+    [Inject]
+    public IHttpContextAccessor _httpContextAccessor { get; set; } = default!;
+
+    [Inject]
+    public NavigationManager _navigationManager { get; set; } = default!;
+
+    [Inject]
+    public IBranches _branchService { get; set; } = default!;
+
+    [Inject]
+    private DocumentationState _documentationState { get; set; } = default!;
+
+    [CascadingParameter(Name = "Despatches")]
+    private List<DespatchHeader> Despatches { get; set; } = default!;
+
+    public string UserName { get; set; } = default!;
+
+    public DespatchRefModelDto DespatchRefModel { get; set; } = new();
+    private bool IsErrorState { get; set; }
+
+    public Branch? Branch { get; set; }
+    private BranchSelector? BranchSelectorRef = default!;
+
+    public bool IsBranchStore { get; set; } = false;
+
+    private bool LoadingDespatchList { get; set; } = true;
+    private bool IsLoading = true;
+    private bool PieByBranch { get; set; }
+    private bool PieIsLoading { get; set; } = true;
+    private bool IsDivMinimized { get; set; } = false;
+    private bool ShowDivMinimizedButton { get; set; }
+
+    private double[] PieData { get; set; } = Array.Empty<double>();
+    private string[] PieLabels { get; set; } = Array.Empty<string>();
+    private int? PieTotalDeliveriesCount { get; set; }
+    private int? PieBranchesCount { get; set; }
+    private int PieSelectedIndex = -1;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _documentationState.SetDocumentationUrlDeliveryChecker();
+
+        BrowserAgent = _httpContextAccessor.HttpContext?.Request.Headers.UserAgent.ToString() ?? "null";
+
+        if (!BrowserAgent.Contains("Chrome/"))
+        {
+            ShowWrongBrowserMessage = true;
+        }
+        StateHasChanged();
+
+        // Check if user is a branch - will authorise as it is already handled at root - pass param instead
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        ClaimsPrincipal user = authState.User;
+
+        UserName = user?.Identity?.Name!.ToLowerInvariant() ?? string.Empty;
+
+        //UserName = "epos-104"; // Testing
+
+        if (UserName.Contains("epos") || UserName.Contains("branch") || IsBranchStore)
+        {
+            string branchCode = user!.Identity!.Name!.Substring(user.Identity.Name.Length - 3);
+
+            //branchCode = "104"; // Testing
+
+            Branch = await _branchService.GetBranchByCodeAsync(branchCode, _cts.Token);
+            IsBranchStore = true;
+        }
+
+        IsLoading = false;
+        LoadingDespatchList = false;
+        await Task.Delay(1);
+    }
+
+    protected async Task HandleSelectedIndexChanged(int index)
+    {
+        var branchLabel = PieLabels[index];
+        var allBranches = await _branchService?.GetBranchesAsync(_cts.Token, true)!;
+        var branchFromPieSelect = allBranches.FirstOrDefault(b => string.Equals(b.Name?.Replace(" ", ""), branchLabel!.Replace(" ", ""), StringComparison.InvariantCultureIgnoreCase));
+
+        await SetBranch(branchFromPieSelect);
+    }
+
+    protected void DisplayDespatchOverview(List<DespatchHeader> despatches)
+    {
+        PieIsLoading = true;
+        StateHasChanged();
+
+        PieTotalDeliveriesCount = 0;
+
+        PieByBranch = despatches.Where(d => d.ConfWho is not null).Any();
+
+        if (!PieByBranch)
+        {
+            HashSet<string> branchLocations = new();
+            Dictionary<string, double> PieDataLabelMap = new();
+
+            despatches.Where(d => !string.IsNullOrEmpty(d.Branch))
+            .ToList()
+            .ForEach(d => branchLocations.Add(d.Branch!.Replace(" ", string.Empty)));
+
+            foreach (var branchLocation in branchLocations)
+            {
+                int unconfCountForBranch = 0;
+                foreach (var despatch in despatches)
+                {
+                    if (!string.IsNullOrEmpty(despatch.Branch) && branchLocation.Equals(despatch.Branch.Replace(" ", string.Empty)))
+                    {
+                        unconfCountForBranch++;
+                        PieTotalDeliveriesCount++;
+                    }
+                }
+
+                PieDataLabelMap.Add(branchLocation, unconfCountForBranch);
+            }
+
+            PieData = new double[PieDataLabelMap.Count + 1];
+            PieLabels = new string[PieDataLabelMap.Count + 1];
+
+            int index = 1;
+            foreach (var kvp in PieDataLabelMap)
+            {
+                PieLabels[index] = kvp.Key;
+                PieData[index] = kvp.Value;
+                index++;
+            }
+
+            PieBranchesCount = index - 1;
+
+            if (PieBranchesCount > 30)
+            {
+                IsDivMinimized = true;
+                ShowDivMinimizedButton = true;
+            }
+        }
+        else
+        {
+            PieData = new double[3];
+            PieLabels = new string[3];
+
+            PieLabels[1] = "Confirmed";
+            PieLabels[2] = "Unconfirmed";
+
+            PieTotalDeliveriesCount = despatches.Where(d => d.ConfWho is null).Count();
+            PieData[1] = despatches.Where(d => d.ConfWho is not null).Count();
+            PieData[2] = (double)PieTotalDeliveriesCount;
+
+            PieBranchesCount = null;
+
+            IsDivMinimized = false;
+            ShowDivMinimizedButton = false;
+        }
+
+        PieIsLoading = false;
+        StateHasChanged();
+    }
+
+    protected async Task SetBranch(Branch? branch)
+    {
+        LoadingDespatchList = true;
+        await Task.Delay(1);
+
+        Branch = branch;
+
+        LoadingDespatchList = false;
+        await Task.Delay(1);
+    }
+
+    protected async Task SetBranchNull()
+    {
+        LoadingDespatchList = true;
+        await Task.Delay(1);
+
+        Branch = null;
+        await BranchSelectorRef!.MudSelectRef!.Clear();
+
+        LoadingDespatchList = false;
+        await Task.Delay(1);
+    }
+
+    protected void ToggleDivSize()
+    {
+        IsDivMinimized = !IsDivMinimized;
+    }
+
+    private void GoToBoundaryHomeAsync()
+    {
+        _navigationManager.NavigateTo("Goods-in/Boundary");
+    }
+
+    private void GoToGoodsInAdminAsync()
+    {
+        _navigationManager.NavigateTo("admin");
+    }
+
+    protected void ViewDespatch()
+    {
+        if (!string.IsNullOrWhiteSpace(DespatchRefModel.DespatchRef))
+        {
+            IsErrorState = false;
+            _navigationManager.NavigateTo("Goods-in/Despatch?DespatchRef=" + DespatchRefModel.DespatchRef);
+        }
+        else
+        {
+            IsErrorState = true;
+            Snackbar.Add("The despatch reference must a be a 8 digits consisting of 'DS' followed by 6 numerical characters.", Severity.Error);
+        }
+    }
+}

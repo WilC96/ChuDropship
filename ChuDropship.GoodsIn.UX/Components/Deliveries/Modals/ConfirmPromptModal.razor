@@ -1,0 +1,219 @@
+@using Serilog;
+
+<div class="px-5" style="padding-bottom:20px">
+    <table class="table table-bordered table-sm text-center mb-0">
+        <thead>
+            <tr scope="row">
+                <th class="table-secondary" colspan="6" scope="col">
+                    <p class="h5 mb-0">Summary</p>
+                </th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr scope="row">
+                <td colspan="3" scope="col">
+                    <p class="h5 mb-1">Expected</p>
+                    <p class="mb-0">
+                        <strong>Total item count:</strong>
+                        <span>
+                            @DeliverySummary.TotalExpectedItems
+                        </span>
+                    </p>
+                    <p class="mb-0">
+                        <strong>Total value:</strong>
+                        <span>
+                            @DeliverySummary.TotalExpectedValue?.ToString("C")
+                        </span>
+                    </p>
+                </td>
+                <td colspan="3" scope="col">
+                    <p class="h5 mb-1">Confirmed</p>
+                    <p class="mb-0">
+                        <strong>Total item count:</strong>
+                        <span>
+                            @DeliverySummary.TotalConfirmedItems
+                        </span>
+                    </p>
+                    <p class="mb-0">
+                        <strong>Total value:</strong>
+                        <span>
+                            @DeliverySummary.TotalConfirmedValue?.ToString("C")
+                        </span>
+                    </p>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+    <table class="table table-bordered text-center table-sm">
+        <tfoot>
+            <tr scope="row">
+                <th colspan="2" class="table-danger" scope="col" style="width:33.33%">
+                    <span class="h5">
+                        Missing
+                    </span>
+                </th>
+                <th colspan="2" class="table-warning" scope="col" style="width:33.33%">
+                    <span class="h5">
+                        Differences
+                    </span>
+                </th>
+                <th colspan="2" class="table-success" scope="col" style="width:33.33%">
+                    <span class="h5">
+                        As Expected
+                    </span>
+                </th>
+            </tr>
+            <tr scope="row">
+                <td colspan="2" scope="col">
+                    <span>
+                        @DeliverySummary.Missing
+                    </span>
+                    @if (DeliverySummary.Missing > 0)
+                    {
+                        <MudTooltip Placement="Placement.Right">
+                            <ChildContent>
+                                <span class="badge text-bg-danger ms-1">i</span>
+                            </ChildContent>
+                            <TooltipContent>
+                                @if (DeliverySummary.MissingLines.Count > 24)
+                                {
+                                    <MudText Typo="Typo.h6">@($"Displaying 24/{DeliverySummary.MissingLines.Count} Missing Items")</MudText>
+                                }
+                                else
+                                {
+                                    <MudText Typo="Typo.h6">Missing</MudText>
+                                }
+                                @foreach (var missingItem in DeliverySummary.MissingLines.Take(24))
+                                {
+                                    <MudText Typo="Typo.body2">@missingItem.ToLower()</MudText>
+                                }
+                            </TooltipContent>
+                        </MudTooltip>
+                    }
+                </td>
+                <td colspan="2" scope="col">
+                    <span>
+                        @DeliverySummary.Differences
+                    </span>
+                    @if (DeliverySummary.Differences > 0)
+                    {
+                        <MudTooltip Placement="Placement.Right">
+                            <ChildContent>
+                                <span class="badge text-bg-warning ms-1">i</span>
+                            </ChildContent>
+                            <TooltipContent>
+                                @if (DeliverySummary.DifferentLines.Count > 24)
+                                {
+                                    <MudText Typo="Typo.h6">@($"Displaying 24/{DeliverySummary.DifferentLines.Count} Differences")</MudText>
+                                }
+                                else
+                                {
+                                    <MudText Typo="Typo.h6">Differences</MudText>
+                                }
+                                @foreach (var differenceItem in DeliverySummary.DifferentLines.Select(l => $"{l.Key} {(l.Value > 0 ? "+" : "")}{l.Value}").Take(24))
+                                {
+                                    <MudText Typo="Typo.body2">@differenceItem.ToLower()</MudText>
+                                }
+                            </TooltipContent>
+                        </MudTooltip>
+                    }
+                </td>
+                <td colspan="2">
+                    <span>@DeliverySummary.Expected</span>
+                </td>
+            </tr>
+        </tfoot>
+    </table>
+
+    <h4>Are you sure you want to confirm this delivery?</h4>
+
+    <div class="simple-form">
+        <p>Please fill in your name to complete the confirmation.</p>
+        <div class="form-group d-inline-flex w-100 mb-3">
+            <label class="col-3 pt-2 pe-2">Assistant: <span class="text-danger"><strong>*</strong></span></label>
+            <input class="form-control" type="text" @bind="@AssistantName" placeholder="Assistant name" />
+        </div>
+        @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+        {
+            <div class="text-danger mb-3">
+                @ErrorMessage
+            </div>
+        }
+        <div style="display:flex;justify-content:space-around;padding-top: 10px">
+            <MudButton Disabled="DisableConfirm" Style="padding: 10px 50px 10px; border-radius: 0px;" OnClick="Confirm" Variant="Variant.Filled" Color="Color.Success">Confirm</MudButton>
+            <MudButton Style="padding: 10px 50px 10px; border-radius: 0px;" OnClick="MudDialog.Cancel" Variant="Variant.Filled" Color="Color.Error">Cancel</MudButton>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Inject]
+    public IDialogService? DialogService { get; set; }
+
+    [CascadingParameter]
+    MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public Entities.Deliveries.ConfirmationSummaryDTO DeliverySummary { get; set; } = default!;
+
+    public String AssistantName { get; set; } = default!;
+
+    public string ErrorMessage { get; set; } = default!;
+
+    private bool DisableConfirm { get; set; }
+
+    //protected override async Task OnInitializedAsync()
+    //{
+    //    await Task.Delay(1);
+    //}
+
+    public async Task Confirm()
+    {
+        if (string.IsNullOrWhiteSpace(AssistantName))
+        {
+            ErrorMessage = "You must provide a valid name to complete the delivery confirmation.";
+            return;
+        }
+
+        LogDeliveryConfirmation();
+
+        DisableConfirm = true;
+        await Task.Delay(1);
+
+        // Bind data
+        DeliverySummary.Header!.ConfWho = AssistantName;
+        DeliverySummary.Header.ConfSite = DeliverySummary.Header.Site;
+        DeliverySummary.Header.ConfDateTime = DateTime.Now;
+
+        DialogParameters modalParams = new DialogParameters();
+        modalParams.Add("DeliverySummary", DeliverySummary);
+
+        // The confirming modal should be a readonly, non-closable modal to stop interruptions.
+        DialogOptions modalOptions = new DialogOptions()
+            {
+                CloseButton = false,
+                NoHeader = true,
+                BackdropClick = false
+            };
+
+        var deliverySubmission = DialogService!.Show<ConfirmingModal>("Confirming delivery", modalParams, modalOptions);
+        var submissionResult = await deliverySubmission.Result;
+
+        DisableConfirm = false;
+        await Task.Delay(1);
+
+        MudDialog.Close(DialogResult.Ok<Entities.Deliveries.ConfirmationResult>((Entities.Deliveries.ConfirmationResult)submissionResult.Data));
+        //if (submissionResult.Canceled == false)
+        //{
+        //    MudDialog.Close(DialogResult.Ok<Entities.Deliveries.ConfirmationResult>((Entities.Deliveries.ConfirmationResult)submissionResult.Data));
+        //}
+    }
+
+    private void LogDeliveryConfirmation()
+    {
+        var branch = !string.IsNullOrEmpty(DeliverySummary?.Header?.Branch) ? DeliverySummary.Header.Branch : "unknown";
+        var site = !string.IsNullOrEmpty(DeliverySummary?.Header?.Site) ? DeliverySummary.Header.Site : "unknown";
+
+        Log.Information($"Delivery Checker - User from Branch {branch.Trim()}, Site: {site.Trim()} has confirmed with dialog showing: Expected: {DeliverySummary?.Expected}, Differences: {DeliverySummary?.Differences}, Missing: {DeliverySummary?.Missing}.");
+    }
+}

@@ -1,0 +1,242 @@
+@page "/Direct/Historical"
+@using ChuDropship.Client.Interlink;
+@using ChuDropship.Extensions;
+@using ChuDropship.Pages.Direct.DirectComponents
+@using ChuDropship.Pages.Direct.DirectComponents.Dialogs;
+@using ChuDropship.Pages.Direct.DirectComponents.Loaders
+@using ChuDropship.SqlDataAccess;
+@using global::Shared.Model.Interlink.Direct;
+@using global::Shared.Model.SSMS.Direct;
+@using global::Shared.StateContainers.Documentation;
+
+@inherits BaseCompClass
+
+<head>
+    <link href="css/components/new.DirectOrders.css" rel="stylesheet" />
+</head>
+
+<PageTitle>Chu - Direct Customer Orders</PageTitle>
+
+<div class="page">
+    <main>
+        <div class="d-flex justify-content-between" style="margin-bottom: 13px">
+            <div class="row">
+                <div class="col-auto">
+                    <MudText Typo="Typo.h4" Style="white-space:nowrap;padding-bottom:5px">
+                        Queue Info
+                    </MudText>
+                </div>
+                <div class="col-auto">
+                    <div class="breadcrumb">
+                        <DirectHistoricalBreadcrumbs></DirectHistoricalBreadcrumbs>
+                    </div>
+                </div>
+                <div class="chu-direct-orders-back col-auto" style="padding-top:10px">
+                    <a href="Direct/Home" style="padding: 0; border: none; background: none; cursor: pointer;">
+                        <MudIcon Icon="@Icons.Material.Filled.ArrowBack" Style="color: black" />
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div class="my-3 chu-table-result-filter" style="border-top: 2px solid rgb(26, 25, 21)">
+            @if (IsLoading)
+            {
+                <div>
+                    <MudProgressLinear Color="Color.Dark" Indeterminate="true" Class="my-7" />
+                </div>
+            }
+            else
+            {
+                if (!OrdersHistorical.Any())
+                {
+                    <div class="py-2" style="display: grid; place-items: center; text-align: center;">
+                        <h5>No orders to display</h5>
+                    </div>
+                }
+                else
+                {
+                    <MudTable Items="@OrdersHistorical"
+                              Filter="new Func<EposCustomerOrdersHistoricalDto,bool>(FilterFunc)"
+                              Height="calc(100vh - 205px)"
+                              Dense="true"
+                              Square="true"
+                              FixedHeader="true"
+                              Bordered="true"
+                              Striped="true"
+                              Elevation="1"
+                              RowStyleFunc="RowStyleFunc"
+                              OnRowClick="RowClickEvent"
+                              T="EposCustomerOrdersHistoricalDto">
+                        <ToolBarContent>
+                            <MudText Typo="Typo.h6">Epos Orders To Interlink (@OrdersHistorical?.Count())</MudText>
+                            <MudSpacer />
+                            <MudTextField @bind-Value="@FilterResultsString"
+                                          Immediate="true"
+                                          Placeholder="Filter Orders"
+                                          Adornment="Adornment.Start"
+                                          AdornmentIcon="@Icons.Material.Filled.Search"
+                                          IconSize="Size.Medium"
+                                          Class="mt-0 pt-0"></MudTextField>
+                        </ToolBarContent>
+                        <HeaderContent>
+                            <MudTh>Receipt Number</MudTh>
+                            <MudTh>Successful</MudTh>
+                            <MudTh>Retries</MudTh>
+                            <MudTh>Response Description</MudTh>
+                            <MudTh>Status Code</MudTh>
+                            <MudTh>Status Description</MudTh>
+                            <MudTh>Created</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>
+                                @(!string.IsNullOrEmpty(context.ReceiptNumber) ? context.ReceiptNumber : "")
+                            </MudTd>
+                            <MudTd>
+                                @(context.IsSuccessful ?? false)
+                            </MudTd>
+                            <MudTd>
+                                @(context.RetryCount ?? 0)
+                            </MudTd>
+                            <MudTd>
+                                @(!string.IsNullOrEmpty(context.ResponseDescription) ? context.ResponseDescription : "")
+                            </MudTd>
+                            <MudTd>
+                                @(context.HttpStatusCode ?? "")
+                            </MudTd>
+                            <MudTd>
+                                @(!string.IsNullOrEmpty(context.StatusDescription) ? context.StatusDescription : "")
+                            </MudTd>
+                            <MudTd>
+                                @context.Created
+                            </MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                }
+            }
+        </div>
+
+    </main>
+</div>
+
+@code {
+    [Inject]
+    public IDialogService? _dialogService { get; set; }
+
+    [Inject]
+    public ISnackbar _snackbar { get; set; } = default!;
+
+    [Inject]
+    public NavigationManager _navigationManager { get; set; } = default!;
+
+    [Inject]
+    private IAzureSqlDataAccessClient _azureSqlDataAccessClient { get; set; } = default!;
+
+    [Inject]
+    private IInterlinkClient _interlinkClient { get; set; } = default!;
+
+    [Inject]
+    private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = default!;
+
+    private string FilterResultsString = "";
+
+    private bool IsLoading { get; set; }
+    private bool IsSearching { get; set; }
+
+    private List<EposCustomerOrdersDto>? InitialOrdersFromAzure { get; set; } = new();
+
+    private List<EposCustomerOrdersHistoricalDto> OrdersHistorical { get; set; } = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!IsLoading)
+        {
+            IsLoading = true;
+
+            await Task.Delay(1);
+        }
+
+        OrdersHistorical = await _azureSqlDataAccessClient.SelectEposCustomerOrdersHistoricalAsync(CancellationToken.None);
+
+        IsLoading = false;
+        await Task.Delay(1);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+
+        }
+    }
+
+    private string? RowStyleFunc(EposCustomerOrdersHistoricalDto line, int index)
+    {
+        return null;
+    }
+
+    private bool FilterFunc(EposCustomerOrdersHistoricalDto element) => FilterFuncSearch(element, FilterResultsString);
+
+    private bool FilterFuncSearch(EposCustomerOrdersHistoricalDto element, string filterResults)
+    {
+        bool returnLines = false;
+
+        if (string.IsNullOrEmpty(filterResults))
+        {
+            returnLines = true;
+        }
+        else if (!string.IsNullOrEmpty(element?.ReceiptNumber) && element.ReceiptNumber.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnLines = true;
+        }
+        else if (!string.IsNullOrEmpty(element?.Created.ToString()) && element.Created.ToString().Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnLines = true;
+        }
+        else if (element?.HttpStatusCode is not null && !string.IsNullOrEmpty(element?.HttpStatusCode.ToString()) && element.HttpStatusCode.ToString()!.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnLines = true;
+        }
+        else if (!string.IsNullOrEmpty(element?.StatusDescription) && element.StatusDescription.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnLines = true;
+        }
+        else if (!string.IsNullOrEmpty(element?.ResponseDescription) && element.ResponseDescription.Contains(filterResults, StringComparison.OrdinalIgnoreCase))
+        {
+            returnLines = true;
+        }
+
+        return returnLines;
+    }
+
+    private void RowClickEvent(TableRowClickEventArgs<EposCustomerOrdersHistoricalDto> tableRowClickEventArgs)
+    {
+        //var orderRef = tableRowClickEventArgs.Item.OrderReference;
+        //var customerName = tableRowClickEventArgs.Item.CustomerName;
+
+        //string? created = null;
+
+        //if (tableRowClickEventArgs.Item.OrderDate is not null)
+        //{
+        //    DateTime nonNullDate = (DateTime)tableRowClickEventArgs.Item.OrderDate;
+        //    created = nonNullDate.ToString("yyyy-MM-dd");
+        //}
+
+        //if (!string.IsNullOrEmpty(orderRef))
+        //{
+        //    var modalParams = new DialogParameters();
+        //    modalParams.Add("OrderRef", orderRef);
+        //    modalParams.Add("Created", created);
+        //    modalParams.Add("CustomerName", customerName);
+
+        //    var modalOptions = new DialogOptions()
+        //        {
+        //            DisableBackdropClick = false,
+        //            MaxWidth = MaxWidth.False,
+        //            BackgroundClass = "chu-blurry-background-dialog"
+        //        };
+
+        //    await _dialogService!.ShowAsync<CustomerOrderDetailsDialog>("Order Details", modalParams, modalOptions);
+        //}
+    }
+}

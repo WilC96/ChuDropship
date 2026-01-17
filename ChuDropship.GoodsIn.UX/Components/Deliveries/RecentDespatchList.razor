@@ -1,0 +1,120 @@
+@using Shared.StateContainers.GoodsIn;
+
+@implements IDisposable
+
+<head>
+    <link href="css/components/goodsIn.Edit.css" rel="stylesheet" />
+</head>
+
+<MudPaper Outlined="true" Square="true">
+    <div id="recently-viewed__despatch-list">
+        <div class="py-2 px-4">
+            <h5>
+                Recently viewed despatches
+            </h5>
+        </div>
+        @if (isLoading)
+        {
+            <div class="card-body text-center">
+                <em>Loading...</em>
+            </div>
+        }
+        else if (!DespatchList.Any())
+        {
+            <div class="card-body">
+                No despatches viewed recently.
+            </div>
+        }
+        else
+        {
+            <ul class="list-group list-group-flush">
+                @foreach (string despatch in DespatchList)
+                {
+                    <li class="list-group-item" @onclick="() => OnDeliverySelected(despatch)">
+                        @despatch
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+</MudPaper>
+
+@code {
+
+    [Inject]
+    public StateContainer? StateContainer { get; set; } = null;
+
+    [Inject]
+    public NavigationManager NavigationManager { get; set; } = default!;
+
+    [Parameter]
+    public Boolean IsBranchUser { get; set; }
+
+    CancellationTokenSource cancellationTokenSource = new CancellationTokenSource();
+
+    List<string> DespatchList = new List<string>();
+    bool isLoading = true;
+    private bool isDisposed = false;
+
+    protected override void OnInitialized()
+    {
+        if (StateContainer != null)
+        {
+            StateContainer.OnRecentUpdate += () => LoadList(true);
+        }
+
+        base.OnInitialized();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await StateContainer?.FirstLoad(cancellationTokenSource.Token)!;
+            LoadList(true);
+        }
+        else
+        {
+            LoadList(false);
+        }
+
+        await base.OnAfterRenderAsync(firstRender);
+    }
+
+    public void LoadList(bool withChanges)
+    {
+        DespatchList = StateContainer?.RecentDeliveries.Take(IsBranchUser ? 3 : 5).ToList() ?? new();
+
+        if (isLoading)
+        {
+            isLoading = false;
+        }
+
+        if (withChanges)
+        {
+            StateHasChanged();
+        }
+    }
+
+    public void OnDeliverySelected(string despatchRef)
+    {
+        NavigationManager.NavigateTo("Goods-in/Despatch?DespatchRef=" + despatchRef);
+    }
+
+    public void Dispose()
+    {
+        if (!isDisposed)
+        {
+
+            if (StateContainer != null)
+            {
+                StateContainer.OnRecentUpdate -= () => LoadList(true);
+            }
+
+            cancellationTokenSource.Cancel();
+            cancellationTokenSource.Dispose();
+
+            isDisposed = true;
+        }
+    }
+}

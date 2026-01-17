@@ -1,0 +1,320 @@
+@using System.Reflection;
+@using Serilog;
+@using Shared.Model.BigCommerce.OpeningTimes;
+@using Shared.Model.DTOs.OpeningTimes;
+@using global::Shared.Model.BigCommerce;
+@using global::Shared.Model.DTOs;
+
+<MudExpansionPanel Disabled="IsClosed" @bind-IsExpanded="SelectedIsExpanded">
+    <TitleContent>
+            <div style="display: flex;justify-content: space-around">
+                <div></div>
+                <div style="width:120px;align-content:flex-start">
+                    <MudCheckBox @bind-Checked="SelectedIsClosedCheckBox"
+                                 T = "bool"
+                                 Label="Closed"
+                                 LabelPosition="LabelPosition.Start"
+                                 Color="Color.Dark"
+                                 Size="Size.Small"></MudCheckBox>
+                </div>
+                <div style="width:120px;text-align:left;padding: 10px 0 0 0">
+                    <MudText>@DayOfWeek</MudText>
+                </div>
+                <div style="width:120px;padding: 10px 0 0 0">
+                    <MudText>@DailyOpening!.Opening - @DailyOpening!.Closing</MudText>
+                </div>
+                <div></div>
+            </div>
+
+    </TitleContent>
+    <ChildContent>
+        <div class="chu-ot-flex-container">
+            <div style="display: flex;justify-content: center;width:100%;max-width:40px">
+                <MudText Style="margin: auto">Opening:</MudText>
+            </div>
+            <div class="chu-ot-selector">
+                <MudSelect Style="margin-top: 15px" T="string"
+                           @bind-Value="SelectedOpeningHour"
+                           SelectedValuesChanged="OnOpeningHourChangeAsync"
+                           Label="Hour"
+                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                           AnchorOrigin="Origin.BottomCenter">
+                    @for (var i = 0; i < 24; i++)
+                    {
+                        if (i < 10)
+                        {
+                            var selectionValue = $"0{i}";
+
+                            <MudSelectItem T="string" Value="@(selectionValue)" />
+                        }
+                        else
+                        {
+                            <MudSelectItem T="string" Value="@(i.ToString())" />
+                        }
+                    }
+                </MudSelect>
+            </div>
+            <div class="chu-ot-selector">
+                <MudSelect Style="margin-top: 15px" T="string"
+                           @bind-Value="SelectedOpeningMinute"
+                           SelectedValuesChanged="OnOpeningMinuteChangeAsync"
+                           Label="Minute"
+                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                           AnchorOrigin="Origin.BottomCenter">
+                    <MudSelectItem T="string" Value="@("00")" />
+                    <MudSelectItem T="string" Value="@("15")" />
+                    <MudSelectItem T="string" Value="@("30")" />
+                    <MudSelectItem T="string" Value="@("45")" />
+                </MudSelect>
+            </div>
+            <div style="width:1px"></div>
+            <div style="display: flex;justify-content: center;width:100%;max-width:40px">
+                <MudText Style="margin: auto">Closing:</MudText>
+            </div>
+            <div class="chu-ot-selector">
+                <MudSelect Style="margin-top: 15px" T="string"
+                           @bind-Value="SelectedClosingHour"
+                           SelectedValuesChanged="OnClosingHourChangeAsync"
+                           Label="Hour"
+                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                           AnchorOrigin="Origin.BottomCenter">
+                    @for (var i = 0; i < 24; i++)
+                    {
+                        if (i < 10)
+                        {
+                            var selectionValue = $"0{i}";
+
+                            <MudSelectItem T="string" Value="@(selectionValue)" />
+                        }
+                        else
+                        {
+                            <MudSelectItem T="string" Value="@(i.ToString())" />
+                        }
+                    }
+                </MudSelect>
+            </div>
+            <div class="chu-ot-selector">
+                <MudSelect Style="margin-top: 15px" T="string"
+                           @bind-Value="SelectedClosingMinute"
+                           SelectedValuesChanged="OnClosingMinuteChangeAsync"
+                           Label="Minute"
+                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                           AnchorOrigin="Origin.BottomCenter">
+                    <MudSelectItem T="string" Value="@("00")" />
+                    <MudSelectItem T="string" Value="@("15")" />
+                    <MudSelectItem T="string" Value="@("30")" />
+                    <MudSelectItem T="string" Value="@("45")" />
+                </MudSelect>
+            </div>
+        </div>
+    </ChildContent>
+</MudExpansionPanel>
+
+
+@code {
+
+    [Parameter]
+    public DailyOpening DailyOpening { get; set; } = default!;
+
+    [Parameter]
+    public string DayOfWeek { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback<HoursCallbackDto> HoursCallback { get; set; }
+
+    [Parameter]
+    public EventCallback<MinutesCallbackDto> MinutesCallback { get; set; }
+
+    [Parameter]
+    public EventCallback<OpenClosedCallbackDto> OpenClosedCallback { get; set; }
+
+    public string OpeningHour = default!;
+    public string OpeningMinute = default!;
+    public string ClosingHour = default!;
+    public string ClosingMinute = default!;
+    private bool IsClosed = default!;
+    private bool IsExpanded = default!;
+
+    public int Height { get; set; }
+    public int Width { get; set; }
+
+    protected override Task OnInitializedAsync()
+    {
+        StateHasChanged();
+        OpeningHour = DailyOpening.Opening!.Split(":").First();
+        OpeningMinute = DailyOpening.Opening.Split(":").Last();
+        ClosingHour = DailyOpening.Closing!.Split(":").First();
+        ClosingMinute = DailyOpening.Closing.Split(":").Last();
+        IsClosed = DailyOpening.Open ? false : true;
+
+        _selectedOpeningHour = OpeningHour;
+        _selectedOpeningMinute = OpeningMinute;
+        _selectedClosingHour = ClosingHour;
+        _selectedClosingMinute = ClosingMinute;
+        _selectedIsClosedCheckBox = IsClosed;
+
+        StateHasChanged();
+        return base.OnInitializedAsync();
+    }
+
+    private async Task OnOpeningHourChangeAsync(IEnumerable<string> selectedValues)
+    {
+        await HoursCallback.InvokeAsync(new HoursCallbackDto()
+            {
+                DayOfWeek = DayOfWeek,
+                IsOpening = true,
+                Hours = selectedValues.First().ToString()
+            });
+    }
+
+    private async Task OnClosingHourChangeAsync(IEnumerable<string> selectedValues)
+    {
+        await HoursCallback.InvokeAsync(new HoursCallbackDto()
+            {
+                DayOfWeek = DayOfWeek,
+                IsOpening = false,
+                Hours = selectedValues.First().ToString()
+            });
+    }
+
+    private async Task OnOpeningMinuteChangeAsync(IEnumerable<string> selectedValues)
+    {
+        await MinutesCallback.InvokeAsync(new MinutesCallbackDto()
+            {
+                DayOfWeek = DayOfWeek,
+                IsOpening = true,
+                Minutes = selectedValues.First().ToString()
+            });
+    }
+
+    private async Task OnClosingMinuteChangeAsync(IEnumerable<string> selectedValues)
+    {
+        await MinutesCallback.InvokeAsync(new MinutesCallbackDto()
+            {
+                DayOfWeek = DayOfWeek,
+                IsOpening = false,
+                Minutes = selectedValues.First().ToString()
+            });
+    }
+
+    private async Task OnCheckBoxChangeAsync(bool selectedValue)
+    {
+        await OpenClosedCallback.InvokeAsync(new OpenClosedCallbackDto()
+            {
+                DayOfWeek = DayOfWeek,
+                IsClosed = selectedValue
+            });
+    }
+
+    // Handle opening hour
+    private string _selectedOpeningHour = string.Empty;
+    private string SelectedOpeningHour
+    {
+        get => _selectedOpeningHour;
+        set
+        {
+            if (_selectedOpeningHour != value)
+            {
+                _selectedOpeningHour = value;
+
+                SetOpeningHour(value);
+            }
+        }
+    }
+
+    // Handle closing hour
+    private string _selectedClosingHour = string.Empty;
+    private string SelectedClosingHour
+    {
+        get => _selectedClosingHour;
+        set
+        {
+            if (_selectedClosingHour != value)
+            {
+                _selectedClosingHour = value;
+
+                SetClosingHour(value);
+            }
+        }
+    }
+
+    // Handle opening minute
+    private string _selectedOpeningMinute = string.Empty;
+    private string SelectedOpeningMinute
+    {
+        get => _selectedOpeningMinute;
+        set
+        {
+            if (_selectedOpeningMinute != value)
+            {
+                _selectedOpeningMinute = value;
+
+                SetOpeningMinute(value);
+            }
+        }
+    }
+
+    // Handle closing minute
+    private string _selectedClosingMinute = string.Empty;
+    private string SelectedClosingMinute
+    {
+        get => _selectedClosingMinute;
+        set
+        {
+            if (_selectedClosingMinute != value)
+            {
+                _selectedClosingMinute = value;
+
+                SetClosingMinute(value);
+            }
+        }
+    }
+
+    // Handle day closed
+    private bool _selectedIsClosedCheckBox;
+    private bool SelectedIsClosedCheckBox
+    {
+        get => _selectedIsClosedCheckBox;
+        set
+        {
+            if (_selectedIsClosedCheckBox != value)
+            {
+                _selectedIsClosedCheckBox = value;
+
+                _ = SetIsClosedAsync(value);
+            }
+        }
+    }
+
+    private bool _selectedIsExpanded;
+    private bool SelectedIsExpanded
+    {
+        get => _selectedIsExpanded;
+        set
+        {
+            if (_selectedIsExpanded != value)
+            {
+                _selectedIsExpanded = value;
+
+                SetIsExpanded(value);
+            }
+        }
+    }
+
+    public void SetOpeningHour(string value) => OpeningHour = value;
+    public void SetOpeningMinute(string value) => OpeningMinute = value;
+    public void SetClosingHour(string value) => ClosingHour = value;
+    public void SetClosingMinute(string value) => ClosingMinute = value;
+
+    public void SetIsExpanded(bool value) => IsExpanded = value;
+
+    public async Task SetIsClosedAsync(bool value)
+    {
+        await Task.Yield();
+
+        IsClosed = value;
+        SelectedIsExpanded = false;
+
+        await OnCheckBoxChangeAsync(value);
+    }
+}

@@ -1,0 +1,106 @@
+@using Serilog;
+@inherits BaseCompClass
+
+<head>
+    <link href="css/components/goodsIn.Edit.css" rel="stylesheet" />
+</head>
+
+@if (IsLoading)
+{
+    <p>Loading branches</p>
+}
+else
+{
+    <MudSelect Style="background-color:white; width:100%; height:56px; max-height:56px;"
+           Class="center-mud-dropdown"
+           SelectedValuesChanged="OnSelectionMud"
+           T="string"
+           MaxHeight="400"
+           Disabled="@IsReadOnly"
+           Placeholder="Select Branch"
+           AnchorOrigin="Origin.BottomCenter"
+           @ref="MudSelectRef">
+        @if (Branches.Any())
+        {
+            foreach (Entities.Branch branch in Branches.OrderBy(b => b.Name))
+            {
+                <MudSelectItem T="string" Value="@branch.BranchCode">
+                    @branch.Name (@branch.BranchCode)
+                </MudSelectItem>
+            }
+        }
+    </MudSelect>
+}
+
+@code {
+
+    [Inject]
+    public BL.IBranches? BranchService { get; set; } = null;
+
+    [CascadingParameter(Name = "Branch")]
+    public Entities.Branch? Branch { get; set; } = null;
+
+    [Parameter]
+    public EventCallback<Entities.Branch?> OnBranchSelected { get; set; }
+
+    [Parameter]
+    public Boolean IsReadOnly { get; set; } = false;
+
+    public MudSelect<string>? MudSelectRef = default!;
+
+    private List<Entities.Branch> Branches = new();
+    public Boolean IsLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (BranchService != null && !_cts.IsCancellationRequested)
+        {
+            try
+            {
+                Branches = await BranchService?.GetBranchesAsync(_cts.Token)!;
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "An error occured when loading branches.");
+            }
+        }
+
+        IsLoading = false;
+        await Task.Delay(1);
+    }
+
+    //For when select is replaced with mudselect
+
+    public async Task OnSelectionMud(IEnumerable<string> values)
+    {
+        if (!values.Any())
+        {
+            return;
+        }
+
+        string branchCode = values.First();
+
+        Entities.Branch? newBranch = null;
+
+        if (!string.IsNullOrWhiteSpace(branchCode))
+        {
+            newBranch = Branches.First(b => b.BranchCode == branchCode);
+        }
+
+        await OnBranchSelected.InvokeAsync(newBranch);
+    }
+
+    //public async Task OnSelection(ChangeEventArgs e)
+    //{
+    //    string branchCode = e.Value + "";
+
+    //    Entities.Branch? newBranch = null;
+
+    //    if (!string.IsNullOrWhiteSpace(branchCode))
+    //    {
+    //        newBranch = Branches.First(b => b.BranchCode == branchCode);
+    //    }
+
+    //    await OnBranchSelected.InvokeAsync(newBranch);
+    //}
+}
