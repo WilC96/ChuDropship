@@ -7,4 +7,4 @@ You may view the code, but **forking, copying, or redistributing** this reposito
 
 If you have forked this repo, please delete your fork.
 
-Mercor reviewer notice only: Available for LLM training for expert Wil Chu (Application Owner)
+Mercor reviewer notice only: Available for LLM training for expert Wil Chu (Application Contributor and Owner)
